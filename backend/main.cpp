@@ -1,32 +1,38 @@
 #include <iostream>
-#include <vector>
 
-#include "include/models/Player.h"
-#include "include/models/Team.h"
+#include "include/models/TournamentRules.h"
 
 int main() {
 
-    // Create a Player
-    Player player1(1, "Rahul", 5, 1825.5);
+    TournamentRules rules(
+        TournamentFormat::SINGLE_ELIMINATION,
+        MatchFormat::BEST_OF_3,
+        21,
+        2,
+        30,
+        SeedingMethod::RANKING,
+        ByePolicy::HIGHEST_SEEDS,
+        15,
+        40,
+        TieBreakMethod::HEAD_TO_HEAD
+    );
 
-    // Create another Player
-    Player player2(2, "Amit", 12, 1710.0);
+    std::cout << "TOURNAMENT RULES\n";
 
-    // Create a Team using the players' IDs
-    std::vector<int> members = {1, 2};
+    std::cout << "Points per game: "
+              << rules.getPointsPerGame() << "\n";
 
-    Team team1(101, "Rahul-Amit", members);
+    std::cout << "Win by: "
+              << rules.getWinBy() << "\n";
 
-    // Display Player information
-    std::cout << "PLAYER INFORMATION\n";
-    std::cout << "Name: " << player1.getName() << "\n";
-    std::cout << "Ranking: " << player1.getRanking() << "\n";
-    std::cout << "Rating: " << player1.getRating() << "\n";
+    std::cout << "Maximum points: "
+              << rules.getMaximumPoints() << "\n";
 
-    std::cout << "\nTEAM INFORMATION\n";
-    std::cout << "Team Name: " << team1.getName() << "\n";
-    std::cout << "Number of Members: "
-              << team1.getMemberIds().size() << "\n";
+    std::cout << "Rest time: "
+              << rules.getRestMinutes() << " minutes\n";
+
+    std::cout << "Match duration: "
+              << rules.getMatchDurationMinutes() << " minutes\n";
 
     return 0;
 }
