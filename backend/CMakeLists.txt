@@ -7,4 +7,5 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 add_executable(SmartSportsTournament
     main.cpp
+    src/TournamentEngine.cpp
 )

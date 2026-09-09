@@ -21,6 +21,9 @@ public:
     std::vector<int> getMemberIds() const {
         return memberIds;
     }
+    double getRankingValue() const override {
+    return 0;
+}
 };
 
 #endif

@@ -28,6 +28,9 @@ public:
     double getRating() const {
         return rating;
     }
+    double getRankingValue() const override {
+    return ranking;
+}
 };
 
 #endif

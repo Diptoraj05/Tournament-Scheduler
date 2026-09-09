@@ -17,8 +17,14 @@ protected:
 
 public:
 
-    Participant(int id, const std::string& name, ParticipantType type)
-        : id(id), name(name), type(type) {}
+    Participant(
+        int id,
+        const std::string& name,
+        ParticipantType type
+    )
+        : id(id),
+          name(name),
+          type(type) {}
 
     virtual ~Participant() = default;
 
@@ -33,6 +39,8 @@ public:
     ParticipantType getType() const {
         return type;
     }
+
+    virtual double getRankingValue() const = 0;
 };
 
 #endif
