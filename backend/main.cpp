@@ -1,85 +1,88 @@
 #include <iostream>
 
-#include "include/models/Match.h"
+#include "include/models/Round.h"
+
 
 int main() {
 
-    // -----------------------------
-    // Create Quarterfinals
-    // -----------------------------
-
-    Match quarterFinal1(1, 1, 1);
-    Match quarterFinal2(2, 1, 2);
-
-    quarterFinal1.setParticipant1Id(101);
-    quarterFinal1.setParticipant2Id(102);
-
-    quarterFinal2.setParticipant1Id(103);
-    quarterFinal2.setParticipant2Id(104);
-
-
-    // -----------------------------
-    // Create Semifinal
-    // -----------------------------
-
-    Match semiFinal1(3, 2, 1);
-
-    // Semifinal depends on QF1 and QF2
-    semiFinal1.setSourceMatch1Id(
-        quarterFinal1.getMatchId()
-    );
-
-    semiFinal1.setSourceMatch2Id(
-        quarterFinal2.getMatchId()
+    // Create a quarterfinal round
+    Round quarterFinals(
+        1,
+        100,
+        1,
+        "Quarterfinal"
     );
 
 
-    // -----------------------------
-    // QF results
-    // -----------------------------
-
-    quarterFinal1.setWinnerId(101);
-    quarterFinal1.setStatus(MatchStatus::COMPLETED);
-
-    quarterFinal2.setWinnerId(104);
-    quarterFinal2.setStatus(MatchStatus::COMPLETED);
+    // Create two matches
+    Match match1(1, 1, 1);
+    Match match2(2, 1, 2);
 
 
-    // -----------------------------
-    // Progress winners to semifinal
-    // -----------------------------
-
-    semiFinal1.setParticipant1Id(
-        quarterFinal1.getWinnerId()
-    );
-
-    semiFinal1.setParticipant2Id(
-        quarterFinal2.getWinnerId()
-    );
+    // Add matches to the round
+    quarterFinals.addMatch(match1);
+    quarterFinals.addMatch(match2);
 
 
-    // -----------------------------
-    // Display result
-    // -----------------------------
+    // Find Match 2
+    Match* foundMatch = quarterFinals.findMatchById(2);
 
-    std::cout << "TOURNAMENT PROGRESSION\n\n";
 
-    std::cout << "Quarterfinal 1\n";
-    std::cout << "101 vs 102\n";
-    std::cout << "Winner: "
-              << quarterFinal1.getWinnerId() << "\n\n";
+    if (foundMatch != nullptr) {
 
-    std::cout << "Quarterfinal 2\n";
-    std::cout << "103 vs 104\n";
-    std::cout << "Winner: "
-              << quarterFinal2.getWinnerId() << "\n\n";
+        foundMatch->setParticipant1Id(101);
+        foundMatch->setParticipant2Id(102);
 
-    std::cout << "Semifinal 1\n";
-    std::cout << "Participant 1: "
-              << semiFinal1.getParticipant1Id() << "\n";
+        foundMatch->setWinnerId(101);
 
-    std::cout << "Participant 2: "
-              << semiFinal1.getParticipant2Id() << "\n";
+        foundMatch->setStatus(
+            MatchStatus::COMPLETED
+        );
+    }
+
+
+    // Display round information
+    std::cout << "ROUND INFORMATION\n";
+
+    std::cout << "Round ID: "
+              << quarterFinals.getRoundId()
+              << "\n";
+
+    std::cout << "Tournament ID: "
+              << quarterFinals.getTournamentId()
+              << "\n";
+
+    std::cout << "Round Number: "
+              << quarterFinals.getRoundNumber()
+              << "\n";
+
+    std::cout << "Round Name: "
+              << quarterFinals.getRoundName()
+              << "\n";
+
+    std::cout << "Number of Matches: "
+              << quarterFinals.getMatches().size()
+              << "\n";
+
+
+    // Display updated Match 2
+    if (foundMatch != nullptr) {
+
+        std::cout << "\nMATCH 2\n";
+
+        std::cout << "Participant 1: "
+                  << foundMatch->getParticipant1Id()
+                  << "\n";
+
+        std::cout << "Participant 2: "
+                  << foundMatch->getParticipant2Id()
+                  << "\n";
+
+        std::cout << "Winner: "
+                  << foundMatch->getWinnerId()
+                  << "\n";
+    }
+
 
     return 0;
 }
