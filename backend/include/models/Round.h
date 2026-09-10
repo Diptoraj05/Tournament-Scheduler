@@ -59,6 +59,9 @@ public:
     const std::vector<Match>& getMatches() const {
         return matches;
     }
+    std::vector<Match>& getMatches() {
+        return matches;
+    }
    Match* findMatchById(int matchId) {
 
     for (Match& match : matches) {

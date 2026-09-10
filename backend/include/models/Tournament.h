@@ -101,6 +101,18 @@ public:
         return participants;
     }
 
+    Participant* findParticipantById(int participantId) const {
+    for (Participant* participant : participants) {
+
+        if (participant != nullptr &&
+            participant->getId() == participantId) {
+
+            return participant;
+        }
+    }
+
+    return nullptr;
+}
 
     void addRound(const Round& round) {
         rounds.push_back(round);
