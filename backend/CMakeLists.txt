@@ -8,4 +8,9 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 add_executable(SmartSportsTournament
     main.cpp
     src/TournamentEngine.cpp
+    src/BadmintonMatch.cpp
+)
+
+target_include_directories(SmartSportsTournament PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/include
 )
