@@ -52,8 +52,6 @@ std::vector<Round> TournamentEngine::generateKnockout(
         );
 
 
-    // A knockout tournament needs at least 2 participants
-
     if (participantCount < 2) {
 
         return rounds;
@@ -165,10 +163,6 @@ std::vector<Round> TournamentEngine::generateKnockout(
             bracketSlots[i + 1];
 
 
-        // ----------------------------------------------------
-        // Assign participant 1
-        // ----------------------------------------------------
-
         if (p1 != nullptr) {
 
             match.setParticipant1Id(
@@ -176,10 +170,6 @@ std::vector<Round> TournamentEngine::generateKnockout(
             );
         }
 
-
-        // ----------------------------------------------------
-        // Assign participant 2
-        // ----------------------------------------------------
 
         if (p2 != nullptr) {
 
@@ -225,12 +215,9 @@ std::vector<Round> TournamentEngine::generateKnockout(
 
         firstRound.addMatch(match);
 
-
         nextMatchId++;
     }
 
-
-    // Add Round 1 to tournament
 
     rounds.push_back(firstRound);
 
@@ -248,11 +235,6 @@ std::vector<Round> TournamentEngine::generateKnockout(
         roundNumber <= numberOfRounds;
         roundNumber++
     ) {
-
-
-        // ----------------------------------------------------
-        // Give the final a special name
-        // ----------------------------------------------------
 
         std::string roundName;
 
@@ -281,17 +263,9 @@ std::vector<Round> TournamentEngine::generateKnockout(
         );
 
 
-        // ----------------------------------------------------
-        // Number of matches in this round
-        // ----------------------------------------------------
-
         int matchesInCurrentRound =
             matchesInPreviousRound / 2;
 
-
-        // ----------------------------------------------------
-        // Create matches
-        // ----------------------------------------------------
 
         for (
             int i = 0;
@@ -306,26 +280,15 @@ std::vector<Round> TournamentEngine::generateKnockout(
             );
 
 
-            // Find first match ID
-            // from previous round
-
             int firstMatchOfPreviousRound =
                 nextMatchId -
                 matchesInPreviousRound;
 
 
-            // ------------------------------------------------
-            // Source Match 1
-            // ------------------------------------------------
-
             int sourceMatch1 =
                 firstMatchOfPreviousRound +
                 (i * 2);
 
-
-            // ------------------------------------------------
-            // Source Match 2
-            // ------------------------------------------------
 
             int sourceMatch2 =
                 firstMatchOfPreviousRound +
@@ -345,12 +308,9 @@ std::vector<Round> TournamentEngine::generateKnockout(
 
             round.addMatch(match);
 
-
             nextMatchId++;
         }
 
-
-        // Add round
 
         rounds.push_back(round);
 
@@ -398,9 +358,183 @@ std::vector<Round> TournamentEngine::generateRoundRobin(
     const Tournament& tournament
 ) {
 
-    // Round robin will be implemented later
+    std::vector<Round> rounds;
 
-    return {};
+
+    // --------------------------------------------------------
+    // STEP 1: Get participants
+    // --------------------------------------------------------
+
+    std::vector<Participant*> participants =
+        tournament.getParticipants();
+
+
+    int participantCount =
+        static_cast<int>(participants.size());
+
+
+    if (participantCount < 2) {
+
+        return rounds;
+    }
+
+
+    // --------------------------------------------------------
+    // STEP 2: Handle odd number of participants
+    // --------------------------------------------------------
+
+    if (participantCount % 2 != 0) {
+
+        participants.push_back(nullptr);
+
+        participantCount++;
+    }
+
+
+    // --------------------------------------------------------
+    // STEP 3: Number of rounds
+    // --------------------------------------------------------
+
+    int numberOfRounds =
+        participantCount - 1;
+
+
+    int matchesPerRound =
+        participantCount / 2;
+
+
+    int nextMatchId = 1;
+
+
+    // --------------------------------------------------------
+    // STEP 4: Create Round Robin rounds
+    // --------------------------------------------------------
+
+    for (
+        int roundNumber = 1;
+        roundNumber <= numberOfRounds;
+        roundNumber++
+    ) {
+
+        Round round(
+            roundNumber,
+            tournament.getTournamentId(),
+            roundNumber,
+            "Round " +
+            std::to_string(roundNumber)
+        );
+
+
+        // ----------------------------------------------------
+        // STEP 5: Create matches
+        // ----------------------------------------------------
+
+        for (
+            int i = 0;
+            i < matchesPerRound;
+            i++
+        ) {
+
+            Participant* p1 =
+                participants[i];
+
+
+            Participant* p2 =
+                participants[
+                    participantCount - 1 - i
+                ];
+
+
+            Match match(
+                nextMatchId,
+                round.getRoundId(),
+                i + 1
+            );
+
+
+            if (p1 != nullptr) {
+
+                match.setParticipant1Id(
+                    p1->getId()
+                );
+            }
+
+
+            if (p2 != nullptr) {
+
+                match.setParticipant2Id(
+                    p2->getId()
+                );
+            }
+
+
+            // ------------------------------------------------
+            // Handle BYE
+            // ------------------------------------------------
+
+            if (
+                p1 == nullptr &&
+                p2 != nullptr
+            ) {
+
+                match.setWinnerId(
+                    p2->getId()
+                );
+
+                match.setStatus(
+                    MatchStatus::COMPLETED
+                );
+            }
+
+
+            else if (
+                p1 != nullptr &&
+                p2 == nullptr
+            ) {
+
+                match.setWinnerId(
+                    p1->getId()
+                );
+
+                match.setStatus(
+                    MatchStatus::COMPLETED
+                );
+            }
+
+
+            round.addMatch(match);
+
+            nextMatchId++;
+        }
+
+
+        rounds.push_back(round);
+
+
+        // ----------------------------------------------------
+        // STEP 6: Rotate participants
+        // ----------------------------------------------------
+
+        Participant* last =
+            participants.back();
+
+
+        for (
+            int i = participantCount - 1;
+            i > 1;
+            i--
+        ) {
+
+            participants[i] =
+                participants[i - 1];
+        }
+
+
+        participants[1] = last;
+    }
+
+
+    return rounds;
 }
 
 
@@ -436,8 +570,6 @@ std::vector<Participant*> TournamentEngine::seedParticipants(
     std::vector<Participant*> seeded =
         tournament.getParticipants();
 
-
-    // Sort according to ranking
 
     std::sort(
         seeded.begin(),
@@ -531,8 +663,6 @@ void TournamentEngine::propagateWinner(
             round.getMatches()
         ) {
 
-            // Winner enters participant 1
-
             if (
                 match.getSourceMatch1Id() ==
                 completedMatchId
@@ -543,8 +673,6 @@ void TournamentEngine::propagateWinner(
                 );
             }
 
-
-            // Winner enters participant 2
 
             if (
                 match.getSourceMatch2Id() ==
@@ -558,23 +686,413 @@ void TournamentEngine::propagateWinner(
         }
     }
 }
+
+
+// ============================================================
+// INITIALIZE STANDINGS
+// ============================================================
+
+void TournamentEngine::initializeStandings(
+    Tournament& tournament
+) {
+
+    // Clear previous standings
+
+    tournament.getStandings().clear();
+
+
+    // Create one standing for every participant
+
+    for (
+        Participant* participant :
+        tournament.getParticipants()
+    ) {
+
+        if (participant != nullptr) {
+
+            tournament.getStandings().push_back(
+                Standing(
+                    participant->getId()
+                )
+            );
+        }
+    }
+}
+
+
+// ============================================================
+// RECORD ROUND ROBIN RESULT
+// ============================================================
+
+bool TournamentEngine::recordRoundRobinResult(
+    Tournament& tournament,
+    int matchId,
+    int participant1GamesWon,
+    int participant2GamesWon,
+    int participant1Points,
+    int participant2Points
+) {
+
+    // --------------------------------------------------------
+    // STEP 1: Make sure standings exist
+    // --------------------------------------------------------
+
+    if (
+        tournament.getStandings().empty()
+    ) {
+
+        initializeStandings(
+            tournament
+        );
+    }
+
+
+    // --------------------------------------------------------
+    // STEP 2: Find the match
+    // --------------------------------------------------------
+
+    Match* match = nullptr;
+
+
+    for (
+        Round& round :
+        tournament.getRounds()
+    ) {
+
+        Match* currentMatch =
+            round.findMatchById(matchId);
+
+
+        if (currentMatch != nullptr) {
+
+            match = currentMatch;
+
+            break;
+        }
+    }
+
+
+    // Match not found
+
+    if (match == nullptr) {
+
+        return false;
+    }
+
+
+    // --------------------------------------------------------
+    // STEP 3: Validate participants
+    // --------------------------------------------------------
+
+    int participant1Id =
+        match->getParticipant1Id();
+
+
+    int participant2Id =
+        match->getParticipant2Id();
+
+
+    if (
+        participant1Id == -1 ||
+        participant2Id == -1
+    ) {
+
+        return false;
+    }
+
+
+    // --------------------------------------------------------
+    // STEP 4: Validate result
+    // --------------------------------------------------------
+
+    if (
+        match->getStatus() ==
+        MatchStatus::COMPLETED
+    ) {
+
+        return false;
+    }
+
+
+    if (
+        participant1GamesWon < 0 ||
+        participant2GamesWon < 0 ||
+        participant1Points < 0 ||
+        participant2Points < 0
+    ) {
+
+        return false;
+    }
+
+
+    // A winner must have more games won
+
+    if (
+        participant1GamesWon ==
+        participant2GamesWon
+    ) {
+
+        return false;
+    }
+
+
+    // --------------------------------------------------------
+    // STEP 5: Determine winner
+    // --------------------------------------------------------
+
+    int winnerId;
+
+
+    if (
+        participant1GamesWon >
+        participant2GamesWon
+    ) {
+
+        winnerId =
+            participant1Id;
+    }
+
+    else {
+
+        winnerId =
+            participant2Id;
+    }
+
+
+    // --------------------------------------------------------
+    // STEP 6: Find both standings
+    // --------------------------------------------------------
+
+    Standing* standing1 = nullptr;
+    Standing* standing2 = nullptr;
+
+
+    for (
+        Standing& standing :
+        tournament.getStandings()
+    ) {
+
+        if (
+            standing.getParticipantId() ==
+            participant1Id
+        ) {
+
+            standing1 =
+                &standing;
+        }
+
+
+        if (
+            standing.getParticipantId() ==
+            participant2Id
+        ) {
+
+            standing2 =
+                &standing;
+        }
+    }
+
+
+    // Standings not found
+
+    if (
+        standing1 == nullptr ||
+        standing2 == nullptr
+    ) {
+
+        return false;
+    }
+
+
+    // --------------------------------------------------------
+    // STEP 7: Update match
+    // --------------------------------------------------------
+
+    match->setWinnerId(
+        winnerId
+    );
+
+
+    match->setStatus(
+        MatchStatus::COMPLETED
+    );
+
+
+    // --------------------------------------------------------
+    // STEP 8: Update match statistics
+    // --------------------------------------------------------
+
+    standing1->addGames(
+        participant1GamesWon,
+        participant2GamesWon
+    );
+
+
+    standing2->addGames(
+        participant2GamesWon,
+        participant1GamesWon
+    );
+
+
+    standing1->addPoints(
+        participant1Points,
+        participant2Points
+    );
+
+
+    standing2->addPoints(
+        participant2Points,
+        participant1Points
+    );
+
+
+    // --------------------------------------------------------
+    // STEP 9: Update wins and losses
+    // --------------------------------------------------------
+
+    if (
+        winnerId ==
+        participant1Id
+    ) {
+
+        standing1->recordWin();
+
+        standing2->recordLoss();
+    }
+
+    else {
+
+        standing2->recordWin();
+
+        standing1->recordLoss();
+    }
+
+
+    return true;
+}
+
+
+// ============================================================
+// SORT ROUND ROBIN STANDINGS
+// ============================================================
+
+void TournamentEngine::sortStandings(
+    Tournament& tournament
+) {
+
+    std::vector<Standing>& standings =
+        tournament.getStandings();
+
+
+    std::sort(
+        standings.begin(),
+        standings.end(),
+        [](
+            const Standing& a,
+            const Standing& b
+        ) {
+
+            // ------------------------------------------------
+            // 1. More tournament points first
+            // ------------------------------------------------
+
+            if (
+                a.getPoints() !=
+                b.getPoints()
+            ) {
+
+                return
+                    a.getPoints() >
+                    b.getPoints();
+            }
+
+
+            // ------------------------------------------------
+            // 2. Better game difference
+            // ------------------------------------------------
+
+            if (
+                a.getGameDifference() !=
+                b.getGameDifference()
+            ) {
+
+                return
+                    a.getGameDifference() >
+                    b.getGameDifference();
+            }
+
+
+            // ------------------------------------------------
+            // 3. Better point difference
+            // ------------------------------------------------
+
+            if (
+                a.getPointDifference() !=
+                b.getPointDifference()
+            ) {
+
+                return
+                    a.getPointDifference() >
+                    b.getPointDifference();
+            }
+
+
+            // ------------------------------------------------
+            // 4. More total points scored
+            // ------------------------------------------------
+
+            if (
+                a.getPointsScored() !=
+                b.getPointsScored()
+            ) {
+
+                return
+                    a.getPointsScored() >
+                    b.getPointsScored();
+            }
+
+
+            // ------------------------------------------------
+            // 5. Stable fallback
+            // ------------------------------------------------
+
+            return
+                a.getParticipantId() <
+                b.getParticipantId();
+        }
+    );
+}
+
+
+// ============================================================
+// RECORD GENERIC RESULT
+// ============================================================
+
 bool TournamentEngine::recordResult(
     std::vector<Round>& rounds,
     int matchId,
     int winnerId
-){
+) {
 
     // Search for the match
-    for (Round& round : rounds) {
+
+    for (
+        Round& round :
+        rounds
+    ) {
 
         Match* match =
             round.findMatchById(matchId);
 
+
         if (match == nullptr) {
+
             continue;
         }
 
+
         // Match must have two participants
+
         if (
             match->getParticipant1Id() == -1 ||
             match->getParticipant2Id() == -1
@@ -583,7 +1101,9 @@ bool TournamentEngine::recordResult(
             return false;
         }
 
+
         // Match must not already be completed
+
         if (
             match->getStatus() ==
             MatchStatus::COMPLETED
@@ -592,7 +1112,9 @@ bool TournamentEngine::recordResult(
             return false;
         }
 
+
         // Winner must be one of the participants
+
         if (
             winnerId !=
                 match->getParticipant1Id() &&
@@ -603,24 +1125,33 @@ bool TournamentEngine::recordResult(
             return false;
         }
 
+
         // Set winner
-        match->setWinnerId(winnerId);
+
+        match->setWinnerId(
+            winnerId
+        );
+
 
         // Mark match completed
+
         match->setStatus(
             MatchStatus::COMPLETED
         );
 
+
         // Move winner to next round
+
         propagateWinner(
             rounds,
             matchId,
             winnerId
         );
 
+
         return true;
     }
 
-    // Match was not found
+
     return false;
 }

@@ -4,8 +4,9 @@
 #include <vector>
 
 #include "../models/Tournament.h"
+#include "../models/Participant.h"
 #include "../models/Round.h"
-#include "../models/Match.h"
+
 
 class TournamentEngine {
 
@@ -16,44 +17,77 @@ public:
         const Tournament& tournament
     );
 
-    // Generate single-elimination knockout
+
+    // Generate knockout tournament
     std::vector<Round> generateKnockout(
         const Tournament& tournament
     );
+
 
     // Generate round-robin tournament
     std::vector<Round> generateRoundRobin(
         const Tournament& tournament
     );
 
-    // Record the winner of a completed match
+
+    // Initialize standings for all participants
+    void initializeStandings(
+        Tournament& tournament
+    );
+
+
+    // Sort round-robin standings
+    void sortStandings(
+        Tournament& tournament
+    );
+
+
+    // Record round-robin match result
+    bool recordRoundRobinResult(
+        Tournament& tournament,
+        int matchId,
+        int participant1GamesWon,
+        int participant2GamesWon,
+        int participant1Points,
+        int participant2Points
+    );
+
+
+    // Record generic match result
     bool recordResult(
         std::vector<Round>& rounds,
         int matchId,
         int winnerId
     );
 
+
 private:
 
-    // Find the next power of 2
-    int nextPowerOfTwo(int n) const;
+    // Find next power of two
+    int nextPowerOfTwo(
+        int n
+    ) const;
+
 
     // Sort participants according to ranking
     std::vector<Participant*> seedParticipants(
         const Tournament& tournament
     ) const;
 
-    // Generate proper seed positions
+
+    // Generate standard knockout seed positions
     std::vector<int> generateSeedPositions(
         int bracketSize
     ) const;
 
-    // Move winner into the next round
+
+    // Propagate winner to the next round
     void propagateWinner(
         std::vector<Round>& rounds,
         int completedMatchId,
         int winnerId
     ) const;
+
 };
 
 #endif

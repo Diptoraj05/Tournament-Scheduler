@@ -7,6 +7,7 @@
 #include "Participant.h"
 #include "TournamentRules.h"
 #include "Round.h"
+#include "Standing.h"
 
 
 enum class TournamentStatus {
@@ -35,6 +36,7 @@ private:
 
     std::vector<Participant*> participants;
     std::vector<Round> rounds;
+    std::vector<Standing> standings;
 
 
 public:
@@ -101,27 +103,54 @@ public:
         return participants;
     }
 
+
     Participant* findParticipantById(int participantId) const {
-    for (Participant* participant : participants) {
 
-        if (participant != nullptr &&
-            participant->getId() == participantId) {
+        for (Participant* participant : participants) {
 
-            return participant;
+            if (participant != nullptr &&
+                participant->getId() == participantId) {
+
+                return participant;
+            }
         }
+
+        return nullptr;
     }
 
-    return nullptr;
-}
 
     void addRound(const Round& round) {
         rounds.push_back(round);
     }
 
 
+    // Non-const version
+    // Used when the tournament engine needs to modify rounds.
+    std::vector<Round>& getRounds() {
+        return rounds;
+    }
+
+
+    // Const version
+    // Used when the rounds only need to be read.
     const std::vector<Round>& getRounds() const {
         return rounds;
     }
+
+
+    // Non-const version
+    // Used when standings need to be modified.
+    std::vector<Standing>& getStandings() {
+        return standings;
+    }
+
+
+    // Const version
+    // Used when standings only need to be read.
+    const std::vector<Standing>& getStandings() const {
+        return standings;
+    }
+
 };
 
 #endif
