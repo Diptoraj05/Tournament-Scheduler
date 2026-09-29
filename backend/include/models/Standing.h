@@ -1,6 +1,8 @@
 #ifndef STANDING_H
 #define STANDING_H
 
+#include <map>
+
 class Standing {
 private:
     int participantId;
@@ -8,13 +10,17 @@ private:
     int matchesPlayed;
     int wins;
     int losses;
-
     int points;
+
     int gamesWon;
     int gamesLost;
 
     int pointsScored;
     int pointsConceded;
+
+    // Stores the number of times this participant
+    // has defeated each opponent.
+    std::map<int, int> headToHeadWins;
 
 public:
     Standing(int participantId)
@@ -83,6 +89,23 @@ public:
     void addPoints(int scored, int conceded) {
         pointsScored += scored;
         pointsConceded += conceded;
+    }
+
+    // Record one head-to-head win against an opponent.
+    void recordHeadToHeadWin(int opponentId) {
+        headToHeadWins[opponentId]++;
+    }
+
+    // Return the number of head-to-head wins
+    // against a specific opponent.
+    int getHeadToHeadWins(int opponentId) const {
+        auto it = headToHeadWins.find(opponentId);
+
+        if (it != headToHeadWins.end()) {
+            return it->second;
+        }
+
+        return 0;
     }
 
     int getGameDifference() const {

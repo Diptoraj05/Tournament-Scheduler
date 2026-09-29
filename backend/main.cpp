@@ -23,7 +23,7 @@ int main() {
         ByePolicy::HIGHEST_SEEDS,
         10,
         30,
-        TieBreakMethod::HEAD_TO_HEAD
+        TieBreakMethod::POINT_DIFFERENCE
     );
 
 
@@ -263,7 +263,7 @@ int main() {
         ByePolicy::HIGHEST_SEEDS,
         10,
         30,
-        TieBreakMethod::HEAD_TO_HEAD
+        TieBreakMethod::POINT_DIFFERENCE
     );
 
 
@@ -515,18 +515,20 @@ int main() {
 
     // Match 3:
     // 105 vs 107
-    // 105 wins 2-1
-    // Points: 45-40
+    // 107 wins 2-1
+    // Points: 40-45
 
-    bool rrResult3 =
-        engine.recordRoundRobinResult(
-            roundRobinTournament,
-            3,
-            2,
-            1,
-            45,
-            40
-        );
+    
+
+bool rrResult3 =
+    engine.recordRoundRobinResult(
+        roundRobinTournament,
+        3,
+        1,
+        2,
+        40,
+        45
+    );
 
 
     if (rrResult3) {

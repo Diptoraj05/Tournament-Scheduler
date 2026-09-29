@@ -2,7 +2,7 @@
 
 #include <algorithm>
 #include <iostream>
-
+#include<map>
 
 // ============================================================
 // GENERATE FIXTURES
@@ -967,6 +967,26 @@ bool TournamentEngine::recordRoundRobinResult(
         standing1->recordLoss();
     }
 
+    // --------------------------------------------------------
+// STEP 10: Record head-to-head result
+// --------------------------------------------------------
+
+if (
+    winnerId ==
+    participant1Id
+) {
+
+    standing1->recordHeadToHeadWin(
+        participant2Id
+    );
+}
+
+else {
+
+    standing2->recordHeadToHeadWin(
+        participant1Id
+    );
+}
 
     return true;
 }
@@ -979,37 +999,187 @@ bool TournamentEngine::recordRoundRobinResult(
 void TournamentEngine::sortStandings(
     Tournament& tournament
 ) {
-
     std::vector<Standing>& standings =
         tournament.getStandings();
 
+    const TieBreakMethod tieBreak =
+        tournament.getRules().getTieBreakMethod();
+
+
+    // --------------------------------------------------------
+    // STEP 1: First sort by tournament points
+    // --------------------------------------------------------
 
     std::sort(
         standings.begin(),
         standings.end(),
-        [](
-            const Standing& a,
-            const Standing& b
-        ) {
-
-            // ------------------------------------------------
-            // 1. More tournament points first
-            // ------------------------------------------------
+        [](const Standing& a, const Standing& b) {
 
             if (
                 a.getPoints() !=
                 b.getPoints()
             ) {
+                return a.getPoints() >
+                       b.getPoints();
+            }
 
-                return
-                    a.getPoints() >
-                    b.getPoints();
+            return a.getParticipantId() <
+                   b.getParticipantId();
+        }
+    );
+
+
+    // --------------------------------------------------------
+    // STEP 2: Find groups with equal tournament points
+    // --------------------------------------------------------
+
+    std::size_t groupStart = 0;
+
+    while (
+        groupStart <
+        standings.size()
+    ) {
+
+        std::size_t groupEnd =
+            groupStart + 1;
+
+
+        while (
+            groupEnd < standings.size() &&
+            standings[groupEnd].getPoints() ==
+            standings[groupStart].getPoints()
+        ) {
+
+            groupEnd++;
+        }
+
+
+        // No tie to resolve
+        if (
+            groupEnd - groupStart <= 1
+        ) {
+
+            groupStart = groupEnd;
+
+            continue;
+        }
+
+
+        // ----------------------------------------------------
+        // Create a snapshot of the tied group
+        // ----------------------------------------------------
+
+        std::vector<Standing> tiedGroup(
+            standings.begin() + groupStart,
+            standings.begin() + groupEnd
+        );
+
+
+        // ----------------------------------------------------
+        // HEAD-TO-HEAD
+        // ----------------------------------------------------
+
+        // ----------------------------------------------------
+// HEAD-TO-HEAD
+// ----------------------------------------------------
+
+if (
+    tieBreak ==
+    TieBreakMethod::HEAD_TO_HEAD
+) {
+
+    // Store the head-to-head score for each
+    // participant before sorting the group.
+    //
+    // Important:
+    // We calculate these values first so that
+    // std::sort() never reads from a vector
+    // that it is simultaneously modifying.
+
+    std::map<int, int> headToHeadScores;
+
+
+    for (
+        const Standing& participant :
+        tiedGroup
+    ) {
+
+        int participantId =
+            participant.getParticipantId();
+
+        int headToHeadWins = 0;
+
+
+        for (
+            const Standing& opponent :
+            tiedGroup
+        ) {
+
+            int opponentId =
+                opponent.getParticipantId();
+
+
+            if (
+                participantId ==
+                opponentId
+            ) {
+
+                continue;
             }
 
 
-            // ------------------------------------------------
-            // 2. Better game difference
-            // ------------------------------------------------
+            if (
+                participant.getHeadToHeadWins(
+                    opponentId
+                ) > 0
+            ) {
+
+                headToHeadWins++;
+            }
+        }
+
+
+        headToHeadScores[participantId] =
+            headToHeadWins;
+    }
+
+
+    // Now sort using the fixed head-to-head
+    // scores calculated above.
+
+    std::sort(
+        tiedGroup.begin(),
+        tiedGroup.end(),
+        [&headToHeadScores](
+            const Standing& a,
+            const Standing& b
+        ) {
+
+            int aScore =
+                headToHeadScores.at(
+                    a.getParticipantId()
+                );
+
+            int bScore =
+                headToHeadScores.at(
+                    b.getParticipantId()
+                );
+
+
+            // More head-to-head wins comes first.
+
+            if (
+                aScore !=
+                bScore
+            ) {
+
+                return aScore >
+                       bScore;
+            }
+
+
+            // If head-to-head is tied,
+            // use game difference.
 
             if (
                 a.getGameDifference() !=
@@ -1022,9 +1192,7 @@ void TournamentEngine::sortStandings(
             }
 
 
-            // ------------------------------------------------
-            // 3. Better point difference
-            // ------------------------------------------------
+            // Then point difference.
 
             if (
                 a.getPointDifference() !=
@@ -1037,30 +1205,161 @@ void TournamentEngine::sortStandings(
             }
 
 
-            // ------------------------------------------------
-            // 4. More total points scored
-            // ------------------------------------------------
-
-            if (
-                a.getPointsScored() !=
-                b.getPointsScored()
-            ) {
-
-                return
-                    a.getPointsScored() >
-                    b.getPointsScored();
-            }
-
-
-            // ------------------------------------------------
-            // 5. Stable fallback
-            // ------------------------------------------------
+            // Final deterministic fallback.
 
             return
                 a.getParticipantId() <
                 b.getParticipantId();
         }
     );
+}
+
+
+        // ----------------------------------------------------
+        // GAME DIFFERENCE
+        // ----------------------------------------------------
+
+        else if (
+            tieBreak ==
+            TieBreakMethod::GAME_DIFFERENCE
+        ) {
+
+            std::sort(
+                tiedGroup.begin(),
+                tiedGroup.end(),
+                [](const Standing& a, const Standing& b) {
+
+                    if (
+                        a.getGameDifference() !=
+                        b.getGameDifference()
+                    ) {
+
+                        return
+                            a.getGameDifference() >
+                            b.getGameDifference();
+                    }
+
+
+                    if (
+                        a.getPointDifference() !=
+                        b.getPointDifference()
+                    ) {
+
+                        return
+                            a.getPointDifference() >
+                            b.getPointDifference();
+                    }
+
+
+                    return
+                        a.getParticipantId() <
+                        b.getParticipantId();
+                }
+            );
+        }
+
+
+        // ----------------------------------------------------
+        // POINT DIFFERENCE
+        // ----------------------------------------------------
+
+        else if (
+            tieBreak ==
+            TieBreakMethod::POINT_DIFFERENCE
+        ) {
+
+            std::sort(
+                tiedGroup.begin(),
+                tiedGroup.end(),
+                [](const Standing& a, const Standing& b) {
+
+                    if (
+                        a.getPointDifference() !=
+                        b.getPointDifference()
+                    ) {
+
+                        return
+                            a.getPointDifference() >
+                            b.getPointDifference();
+                    }
+
+
+                    if (
+                        a.getGameDifference() !=
+                        b.getGameDifference()
+                    ) {
+
+                        return
+                            a.getGameDifference() >
+                            b.getGameDifference();
+                    }
+
+
+                    return
+                        a.getParticipantId() <
+                        b.getParticipantId();
+                }
+            );
+        }
+
+
+        // ----------------------------------------------------
+        // TOTAL POINTS
+        // ----------------------------------------------------
+
+        else if (
+            tieBreak ==
+            TieBreakMethod::TOTAL_POINTS
+        ) {
+
+            std::sort(
+                tiedGroup.begin(),
+                tiedGroup.end(),
+                [](const Standing& a, const Standing& b) {
+
+                    if (
+                        a.getPointsScored() !=
+                        b.getPointsScored()
+                    ) {
+
+                        return
+                            a.getPointsScored() >
+                            b.getPointsScored();
+                    }
+
+
+                    if (
+                        a.getGameDifference() !=
+                        b.getGameDifference()
+                    ) {
+
+                        return
+                            a.getGameDifference() >
+                            b.getGameDifference();
+                    }
+
+
+                    return
+                        a.getParticipantId() <
+                        b.getParticipantId();
+                }
+            );
+        }
+
+
+        // ----------------------------------------------------
+        // Copy the sorted tied group back
+        // ----------------------------------------------------
+
+        std::copy(
+            tiedGroup.begin(),
+            tiedGroup.end(),
+            standings.begin() + groupStart
+        );
+
+
+        groupStart = groupEnd;
+    }
 }
 
 
