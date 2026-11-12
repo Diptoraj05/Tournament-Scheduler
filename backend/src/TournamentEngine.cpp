@@ -11,21 +11,18 @@
 std::vector<Round> TournamentEngine::generateFixtures(
     const Tournament& tournament
 ) {
-
     switch (tournament.getRules().getFormat()) {
 
         case TournamentFormat::SINGLE_ELIMINATION:
-
             return generateKnockout(tournament);
 
-
         case TournamentFormat::ROUND_ROBIN:
-
             return generateRoundRobin(tournament);
 
+        case TournamentFormat::GROUP_KNOCKOUT:
+            return {};
 
         default:
-
             return {};
     }
 }
@@ -379,6 +376,8 @@ std::vector<Round> TournamentEngine::generateRoundRobin(
     }
 
 
+
+
     // --------------------------------------------------------
     // STEP 2: Handle odd number of participants
     // --------------------------------------------------------
@@ -537,6 +536,136 @@ std::vector<Round> TournamentEngine::generateRoundRobin(
     return rounds;
 }
 
+   // ============================================================
+// GENERATE GROUPS
+// ============================================================
+
+std::vector<Group> TournamentEngine::generateGroups(
+    const Tournament& tournament
+) {
+
+    std::vector<Group> groups;
+
+    // --------------------------------------------------------
+    // STEP 1: Read number of groups
+    // --------------------------------------------------------
+
+    int numberOfGroups =
+        tournament.getRules().getNumberOfGroups();
+
+    // --------------------------------------------------------
+    // STEP 2: Validate configuration
+    // --------------------------------------------------------
+
+    if (numberOfGroups <= 0) {
+        return groups;
+    }
+
+    const std::vector<Participant*>& participants =
+        tournament.getParticipants();
+
+    if (participants.empty()) {
+        return groups;
+    }
+
+    // For the first version, participants must
+    // divide equally among groups.
+    if (
+        participants.size() % numberOfGroups != 0
+    ) {
+        return groups;
+    }
+
+    int participantsPerGroup =
+        static_cast<int>(
+            participants.size() / numberOfGroups
+        );
+
+    if (participantsPerGroup <= 0) {
+        return groups;
+    }
+
+    // --------------------------------------------------------
+    // STEP 3: Seed participants
+    // --------------------------------------------------------
+
+    std::vector<Participant*> seededParticipants =
+        seedParticipants(tournament);
+
+    if (
+        seededParticipants.size() !=
+        participants.size()
+    ) {
+        return groups;
+    }
+
+    // --------------------------------------------------------
+    // STEP 4: Create groups
+    // --------------------------------------------------------
+
+    for (
+        int i = 0;
+        i < numberOfGroups;
+        i++
+    ) {
+
+        char groupLetter =
+            static_cast<char>('A' + i);
+
+        std::string groupName = "Group ";
+        groupName += groupLetter;
+
+        Group group(
+            i + 1,
+            groupName
+        );
+
+        groups.push_back(group);
+    }
+
+    // --------------------------------------------------------
+    // STEP 5: Snake distribution
+    // --------------------------------------------------------
+
+    int groupIndex = 0;
+    int direction = 1;
+
+    for (
+        std::size_t i = 0;
+        i < seededParticipants.size();
+        i++
+    ) {
+
+        groups[groupIndex].addParticipant(
+            seededParticipants[i]
+        );
+
+        if (direction == 1) {
+
+            if (
+                groupIndex ==
+                numberOfGroups - 1
+            ) {
+                direction = -1;
+            }
+            else {
+                groupIndex++;
+            }
+
+        }
+        else {
+
+            if (groupIndex == 0) {
+                direction = 1;
+            }
+            else {
+                groupIndex--;
+            }
+        }
+    }
+
+    return groups;
+} 
 
 // ============================================================
 // NEXT POWER OF TWO

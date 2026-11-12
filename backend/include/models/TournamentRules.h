@@ -54,32 +54,37 @@ private:
     int matchDurationMinutes;
 
     TieBreakMethod tieBreakMethod;
-
+    int numberOfGroups;
+    int qualifiersPerGroup;
 
 public:
 
     TournamentRules(
-        TournamentFormat format,
-        MatchFormat matchFormat,
-        int pointsPerGame,
-        int winBy,
-        int maximumPoints,
-        SeedingMethod seedingMethod,
-        ByePolicy byePolicy,
-        int restMinutes,
-        int matchDurationMinutes,
-        TieBreakMethod tieBreakMethod
-    )
-        : format(format),
-          matchFormat(matchFormat),
-          pointsPerGame(pointsPerGame),
-          winBy(winBy),
-          maximumPoints(maximumPoints),
-          seedingMethod(seedingMethod),
-          byePolicy(byePolicy),
-          restMinutes(restMinutes),
-          matchDurationMinutes(matchDurationMinutes),
-          tieBreakMethod(tieBreakMethod) {}
+    TournamentFormat format,
+    MatchFormat matchFormat,
+    int pointsPerGame,
+    int winBy,
+    int maximumPoints,
+    SeedingMethod seedingMethod,
+    ByePolicy byePolicy,
+    int restMinutes,
+    int matchDurationMinutes,
+    TieBreakMethod tieBreakMethod,
+    int numberOfGroups = 0,
+    int qualifiersPerGroup = 0
+)
+    : format(format),
+      matchFormat(matchFormat),
+      pointsPerGame(pointsPerGame),
+      winBy(winBy),
+      maximumPoints(maximumPoints),
+      seedingMethod(seedingMethod),
+      byePolicy(byePolicy),
+      restMinutes(restMinutes),
+      matchDurationMinutes(matchDurationMinutes),
+      tieBreakMethod(tieBreakMethod),
+      numberOfGroups(numberOfGroups),
+      qualifiersPerGroup(qualifiersPerGroup) {}
 
 
     TournamentFormat getFormat() const {
@@ -120,6 +125,14 @@ public:
 
     TieBreakMethod getTieBreakMethod() const {
         return tieBreakMethod;
+    }
+
+    int getNumberOfGroups() const {
+        return numberOfGroups;
+    }
+
+    int getQualifiersPerGroup() const {
+        return qualifiersPerGroup;
     }
 };
 

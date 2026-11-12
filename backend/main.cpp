@@ -602,6 +602,94 @@ bool rrResult3 =
             << "\n";
     }
 
+// ============================================================
+// GROUP STAGE TEST
+// ============================================================
+
+TournamentRules groupRules(
+    TournamentFormat::GROUP_KNOCKOUT,
+    MatchFormat::BEST_OF_3,
+    21,
+    2,
+    30,
+    SeedingMethod::RANKING,
+    ByePolicy::HIGHEST_SEEDS,
+    30,
+    30,
+    TieBreakMethod::POINT_DIFFERENCE,
+    2,   // number of groups
+    2    // qualifiers per group
+);
+
+
+Tournament groupTournament(
+    3,
+    "Group Stage Test",
+    "Badminton",
+    "Men Singles",
+    groupRules
+);
+
+
+// Create 8 players
+
+Player p201(201, "Player 201", 1, 1000);
+Player p202(202, "Player 202", 2, 900);
+Player p203(203, "Player 203", 3, 800);
+Player p204(204, "Player 204", 4, 700);
+
+Player p205(205, "Player 205", 5, 600);
+Player p206(206, "Player 206", 6, 500);
+Player p207(207, "Player 207", 7, 400);
+Player p208(208, "Player 208", 8, 300);
+
+
+// Add participants
+
+groupTournament.addParticipant(&p201);
+groupTournament.addParticipant(&p202);
+groupTournament.addParticipant(&p203);
+groupTournament.addParticipant(&p204);
+
+groupTournament.addParticipant(&p205);
+groupTournament.addParticipant(&p206);
+groupTournament.addParticipant(&p207);
+groupTournament.addParticipant(&p208);
+
+
+// Generate groups
+
+std::vector<Group> groups =
+    engine.generateGroups(groupTournament);
+
+
+// Display groups
+
+std::cout << "\n\nGROUP STAGE TEST\n";
+std::cout << "================\n";
+
+for (const Group& group : groups) {
+
+    std::cout << "\n"
+              << group.getGroupName()
+              << "\n";
+
+    std::cout << "----------------\n";
+
+    for (
+        Participant* participant :
+        group.getParticipants()
+    ) {
+
+        if (participant != nullptr) {
+
+            std::cout
+                << "Participant "
+                << participant->getId()
+                << "\n";
+        }
+    }
+}
 
     return 0;
 }

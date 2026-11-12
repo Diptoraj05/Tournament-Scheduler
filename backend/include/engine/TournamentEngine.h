@@ -6,7 +6,7 @@
 #include "../models/Tournament.h"
 #include "../models/Participant.h"
 #include "../models/Round.h"
-
+#include "../models/Group.h"
 
 class TournamentEngine {
 
@@ -29,6 +29,9 @@ public:
         const Tournament& tournament
     );
 
+    std::vector<Group> generateGroups(
+    const Tournament& tournament
+    );
 
     // Initialize standings for all participants
     void initializeStandings(

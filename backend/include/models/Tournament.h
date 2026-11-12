@@ -8,7 +8,7 @@
 #include "TournamentRules.h"
 #include "Round.h"
 #include "Standing.h"
-
+#include "Group.h"
 
 enum class TournamentStatus {
     DRAFT,
@@ -37,7 +37,7 @@ private:
     std::vector<Participant*> participants;
     std::vector<Round> rounds;
     std::vector<Standing> standings;
-
+    std::vector<Group> groups;
 
 public:
 
@@ -150,6 +150,18 @@ public:
     const std::vector<Standing>& getStandings() const {
         return standings;
     }
+
+    void addGroup(const Group& group) {
+    groups.push_back(group);
+}
+
+std::vector<Group>& getGroups() {
+    return groups;
+}
+
+const std::vector<Group>& getGroups() const {
+    return groups;
+}
 
 };
 
