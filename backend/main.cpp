@@ -88,9 +88,13 @@ int main() {
                 std::cout << "Participant "
                           << match.getParticipant1Id();
             }
-            else {
+            else if (round.getRoundNumber() == 1) {
 
                 std::cout << "BYE";
+            }
+            else {
+
+                std::cout << "TBD";
             }
 
 
@@ -102,9 +106,13 @@ int main() {
                 std::cout << "Participant "
                           << match.getParticipant2Id();
             }
-            else {
+            else if (round.getRoundNumber() == 1) {
 
                 std::cout << "BYE";
+            }
+            else {
+
+                std::cout << "TBD";
             }
 
 
@@ -114,89 +122,77 @@ int main() {
 
 
     // ---------------------------------------
-    // 4. Create actual badminton match
+    // 4. Create actual badminton matches for semifinals
     // ---------------------------------------
 
-    BadmintonMatch badmintonMatch(101, 102);
+    // Inspect actual participants from generated Round 1 fixtures
+    const Match& semi1 = rounds[0].getMatches()[0];
+    const Match& semi2 = rounds[0].getMatches()[1];
 
+    int semi1_p1 = semi1.getParticipant1Id();
+    int semi1_p2 = semi1.getParticipant2Id();
 
-    badmintonMatch.addGameResult(21, 18);
-    badmintonMatch.addGameResult(19, 21);
-    badmintonMatch.addGameResult(21, 16);
+    int semi2_p1 = semi2.getParticipant1Id();
+    int semi2_p2 = semi2.getParticipant2Id();
 
+    BadmintonMatch badmintonMatch1(semi1_p1, semi1_p2);
+    badmintonMatch1.addGameResult(21, 18);
+    badmintonMatch1.addGameResult(19, 21);
+    badmintonMatch1.addGameResult(21, 16);
 
-    // ---------------------------------------
-    // 5. Get badminton match winner
-    // ---------------------------------------
+    int winner1 = badmintonMatch1.getMatchWinner();
 
-    int winnerId =
-        badmintonMatch.getMatchWinner();
-
-
-    std::cout << "\nBADMINTON MATCH RESULT\n";
-    std::cout << "======================\n";
-
-
-    std::cout << "Player 101 vs Player 102\n";
+    std::cout << "\nBADMINTON MATCH RESULT (Semifinal 1)\n";
+    std::cout << "====================================\n";
+    std::cout << "Player " << semi1_p1 << " vs Player " << semi1_p2 << "\n";
     std::cout << "Game 1: 21-18\n";
     std::cout << "Game 2: 19-21\n";
     std::cout << "Game 3: 21-16\n";
+    std::cout << "Winner: Participant " << winner1 << "\n";
 
+    BadmintonMatch badmintonMatch2(semi2_p1, semi2_p2);
+    badmintonMatch2.addGameResult(17, 21);
+    badmintonMatch2.addGameResult(21, 19);
+    badmintonMatch2.addGameResult(18, 21);
 
-    std::cout << "Winner: Participant "
-              << winnerId
-              << "\n";
+    int winner2 = badmintonMatch2.getMatchWinner();
 
+    std::cout << "\nBADMINTON MATCH RESULT (Semifinal 2)\n";
+    std::cout << "====================================\n";
+    std::cout << "Player " << semi2_p1 << " vs Player " << semi2_p2 << "\n";
+    std::cout << "Game 1: 17-21\n";
+    std::cout << "Game 2: 21-19\n";
+    std::cout << "Game 3: 18-21\n";
+    std::cout << "Winner: Participant " << winner2 << "\n";
 
     // ---------------------------------------
-    // 6. Connect badminton result
-    //    to tournament engine
+    // 5. Connect badminton results to tournament engine
     // ---------------------------------------
-
-    bool resultRecorded =
-        engine.recordResult(
-            rounds,
-            1,
-            winnerId
-        );
-
-
-    bool secondResult =
-        engine.recordResult(
-            rounds,
-            2,
-            103
-        );
-
-
-    if (secondResult) {
-
-        std::cout
-            << "Second semifinal completed successfully.\n";
-    }
-
 
     std::cout << "\nTOURNAMENT RESULT UPDATE\n";
     std::cout << "=======================\n";
 
-
-    if (resultRecorded) {
-
-        std::cout
-            << "Match result recorded successfully.\n";
-
-        std::cout
-            << "Winner propagated to next round.\n";
+    bool resultRecorded1 = engine.recordResult(rounds, semi1.getMatchId(), winner1);
+    if (resultRecorded1) {
+        std::cout << "Semifinal 1 result recorded successfully.\n";
+        std::cout << "Winner propagated to next round.\n";
     }
     else {
+        std::cout << "Failed to record Semifinal 1 result.\n";
+    }
 
-        std::cout
-            << "Failed to record match result.\n";
+    bool resultRecorded2 = engine.recordResult(rounds, semi2.getMatchId(), winner2);
+    if (resultRecorded2) {
+        std::cout << "Semifinal 2 result recorded successfully.\n";
+        std::cout << "Winner propagated to next round.\n";
+    }
+    else {
+        std::cout << "Failed to record Semifinal 2 result.\n";
     }
 
 
     // ---------------------------------------
-    // 7. Display updated tournament
+    // 6. Display updated tournament
     // ---------------------------------------
 
     std::cout << "\nUPDATED TOURNAMENT\n";
@@ -224,6 +220,10 @@ int main() {
                 std::cout << "Participant "
                           << match.getParticipant1Id();
             }
+            else if (round.getRoundNumber() == 1) {
+
+                std::cout << "BYE";
+            }
             else {
 
                 std::cout << "TBD";
@@ -237,6 +237,10 @@ int main() {
 
                 std::cout << "Participant "
                           << match.getParticipant2Id();
+            }
+            else if (round.getRoundNumber() == 1) {
+
+                std::cout << "BYE";
             }
             else {
 
@@ -450,11 +454,11 @@ int main() {
 
 
     // =======================================
-    // 13. Record Round Robin results
+    // 13. Record Round Robin results (Partial Tournament: 3 of 6 matches completed)
     // =======================================
 
-    std::cout << "\n\nRECORDING ROUND ROBIN RESULTS\n";
-    std::cout << "=============================\n";
+    std::cout << "\n\nRECORDING ROUND ROBIN RESULTS (Partial Tournament: 3 of 6 Matches)\n";
+    std::cout << "===================================================================\n";
 
 
     // Match 1:
@@ -556,8 +560,8 @@ bool rrResult3 =
     // 15. Display final standings
     // ---------------------------------------
 
-    std::cout << "\n\nUPDATED ROUND ROBIN STANDINGS\n";
-    std::cout << "=============================\n";
+    std::cout << "\n\nUPDATED ROUND ROBIN STANDINGS (Partial - 3 Matches Completed)\n";
+    std::cout << "===============================================================\n";
 
 
     std::cout

@@ -1,8 +1,11 @@
 #include "../include/engine/TournamentEngine.h"
+#include "../include/integration/PythonEngineBridge.h"
 
 #include <algorithm>
+#include <cctype>
 #include <iostream>
-#include<map>
+#include <map>
+#include <unordered_set>
 
 // ============================================================
 // GENERATE FIXTURES
@@ -18,6 +21,23 @@ std::vector<Round> TournamentEngine::generateFixtures(
 
         case TournamentFormat::ROUND_ROBIN:
             return generateRoundRobin(tournament);
+
+        case TournamentFormat::DOUBLE_ELIMINATION:
+        case TournamentFormat::SWISS: {
+            if (bridge_) {
+                auto res = bridge_->generateFixtures(const_cast<Tournament&>(tournament));
+                if (res.success && res.data.has_value()) {
+                    return res.data.value();
+                }
+            } else {
+                PythonEngineBridge defaultBridge;
+                auto res = defaultBridge.generateFixtures(const_cast<Tournament&>(tournament));
+                if (res.success && res.data.has_value()) {
+                    return res.data.value();
+                }
+            }
+            return {};
+        }
 
         case TournamentFormat::GROUP_KNOCKOUT:
             return {};
@@ -1582,4 +1602,100 @@ bool TournamentEngine::recordResult(
 
 
     return false;
+}
+
+bool TournamentEngine::recordResult(
+    Tournament& tournament,
+    int matchId,
+    int winnerId,
+    int loserId,
+    bool isDraw,
+    const std::string& scoreDataJsonStr
+) {
+    TournamentFormat format = tournament.getRules().getFormat();
+
+    // 1. Delegated Formats: Double Elimination and Swiss
+    if (format == TournamentFormat::DOUBLE_ELIMINATION || format == TournamentFormat::SWISS) {
+        json scoreData = json::object();
+        if (!scoreDataJsonStr.empty()) {
+            try {
+                scoreData = json::parse(scoreDataJsonStr);
+            } catch (...) {
+                return false;
+            }
+        }
+        PythonEngineBridge defaultBridge;
+        PythonEngineBridge* bridge = bridge_ ? bridge_ : &defaultBridge;
+        auto res = bridge->recordResult(tournament, matchId, winnerId, loserId, isDraw, scoreData);
+        return res.success;
+    }
+
+    // 2. Native C++ Formats: Single Elimination and Round Robin
+    int finalWinnerId = winnerId;
+    int finalLoserId = loserId;
+    bool finalIsDraw = isDraw;
+
+    if (!scoreDataJsonStr.empty()) {
+        json scoreData = json::object();
+        try {
+            scoreData = json::parse(scoreDataJsonStr);
+        } catch (...) {
+            return false;
+        }
+
+        // Locate match in tournament rounds
+        Match* match = nullptr;
+        for (Round& r : tournament.getRounds()) {
+            match = r.findMatchById(matchId);
+            if (match) break;
+        }
+
+        if (!match) return false;
+        if (match->getStatus() == MatchStatus::COMPLETED) return false;
+        if (match->getParticipant1Id() == -1 || match->getParticipant2Id() == -1) return false;
+
+        PythonEngineBridge defaultBridge;
+        PythonEngineBridge* bridge = bridge_ ? bridge_ : &defaultBridge;
+
+        bool allowDraws = (format == TournamentFormat::ROUND_ROBIN);
+        auto valRes = bridge->validateScore(
+            tournament.getSport(),
+            match->getParticipant1Id(),
+            match->getParticipant2Id(),
+            scoreData,
+            allowDraws
+        );
+
+        if (!valRes.success || !valRes.data.has_value() || !valRes.data->isValid) {
+            // Failed validation leaves tournament completely unchanged
+            return false;
+        }
+
+        // Winner, loser, and draw state are derived authoritatively from validated score
+        finalWinnerId = valRes.data->winnerId;
+        finalLoserId = valRes.data->loserId;
+        finalIsDraw = valRes.data->isDraw;
+
+        if (format == TournamentFormat::SINGLE_ELIMINATION && (finalIsDraw || finalWinnerId == -1)) {
+            // Single elimination knockouts cannot end in a draw
+            return false;
+        }
+
+        // If Round Robin, update standings with points/games from validation if available
+        if (format == TournamentFormat::ROUND_ROBIN) {
+            int p1Score = valRes.data->p1Score;
+            int p2Score = valRes.data->p2Score;
+            return recordRoundRobinResult(
+                tournament,
+                matchId,
+                (finalWinnerId == match->getParticipant1Id() ? 1 : 0),
+                (finalWinnerId == match->getParticipant2Id() ? 1 : 0),
+                p1Score,
+                p2Score
+            );
+        }
+    }
+
+    // Native C++ Single Elimination recordResult
+    return recordResult(tournament.getRounds(), matchId, finalWinnerId);
 }

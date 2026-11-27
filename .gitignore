@@ -1,7 +1,10 @@
+
 # Build files
 build/
 cmake-build-*/
 out/
+Debug/
+Release/
 
 # C++ compiled files
 *.exe
@@ -9,6 +12,12 @@ out/
 *.obj
 *.a
 *.dll
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
 
 # Environment / secrets
 .env
@@ -20,8 +29,10 @@ node_modules/
 frontend/dist/
 frontend/build/
 
-# VS Code
+# IDE
 .vscode/
+.vs/
+.idea/
 
 # Logs
 *.log

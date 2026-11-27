@@ -10,7 +10,8 @@ private:
     int matchesPlayed;
     int wins;
     int losses;
-    int points;
+    int draws;
+    double points;
 
     int gamesWon;
     int gamesLost;
@@ -28,7 +29,8 @@ public:
           matchesPlayed(0),
           wins(0),
           losses(0),
-          points(0),
+          draws(0),
+          points(0.0),
           gamesWon(0),
           gamesLost(0),
           pointsScored(0),
@@ -50,7 +52,11 @@ public:
         return losses;
     }
 
-    int getPoints() const {
+    int getDraws() const {
+        return draws;
+    }
+
+    double getPoints() const {
         return points;
     }
 
@@ -70,15 +76,21 @@ public:
         return pointsConceded;
     }
 
-    void recordWin() {
+    void recordWin(double winPoints = 1.0) {
         matchesPlayed++;
         wins++;
-        points += 1;
+        points += winPoints;
     }
 
     void recordLoss() {
         matchesPlayed++;
         losses++;
+    }
+
+    void recordDraw(double drawPoints = 0.5) {
+        matchesPlayed++;
+        draws++;
+        points += drawPoints;
     }
 
     void addGames(int won, int lost) {
