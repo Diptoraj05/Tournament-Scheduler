@@ -661,38 +661,98 @@ groupTournament.addParticipant(&p207);
 groupTournament.addParticipant(&p208);
 
 
-// Generate groups
+// Generate full group stage (groups + round-robin fixtures + standings)
+bool groupStageOk = engine.generateGroupStage(groupTournament);
 
-std::vector<Group> groups =
-    engine.generateGroups(groupTournament);
+std::cout << "\n\nGROUP STAGE + KNOCKOUT TEST\n";
+std::cout << "===========================\n";
 
+if (!groupStageOk) {
+    std::cout << "Failed to generate group stage.\n";
+    return 1;
+}
 
-// Display groups
-
-std::cout << "\n\nGROUP STAGE TEST\n";
-std::cout << "================\n";
-
-for (const Group& group : groups) {
-
-    std::cout << "\n"
-              << group.getGroupName()
-              << "\n";
-
+for (const Group& group : groupTournament.getGroups()) {
+    std::cout << "\n" << group.getGroupName() << "\n";
     std::cout << "----------------\n";
-
-    for (
-        Participant* participant :
-        group.getParticipants()
-    ) {
-
+    for (Participant* participant : group.getParticipants()) {
         if (participant != nullptr) {
-
-            std::cout
-                << "Participant "
-                << participant->getId()
-                << "\n";
+            std::cout << "Participant " << participant->getId() << "\n";
         }
     }
+    for (const Round& round : group.getRounds()) {
+        std::cout << "  " << round.getRoundName() << ":\n";
+        for (const Match& match : round.getMatches()) {
+            std::cout << "    Match " << match.getMatchId() << ": "
+                      << "Participant " << match.getParticipant1Id()
+                      << " vs Participant " << match.getParticipant2Id() << "\n";
+        }
+    }
+}
+
+// Simulate all group stage matches (higher-seeded / lower-ID participant wins 2-0)
+for (const Group& group : groupTournament.getGroups()) {
+    for (const Round& round : group.getRounds()) {
+        for (const Match& match : round.getMatches()) {
+            if (match.getStatus() != MatchStatus::COMPLETED &&
+                match.getParticipant1Id() != -1 &&
+                match.getParticipant2Id() != -1) {
+                bool p1Wins = (match.getParticipant1Id() < match.getParticipant2Id());
+                engine.recordGroupMatchResult(
+                    groupTournament,
+                    match.getMatchId(),
+                    p1Wins ? 2 : 0,
+                    p1Wins ? 0 : 2,
+                    p1Wins ? 42 : 28,
+                    p1Wins ? 28 : 42
+                );
+            }
+        }
+    }
+}
+
+std::cout << "\nGROUP STAGE STANDINGS\n";
+std::cout << "=====================\n";
+for (const Group& group : groupTournament.getGroups()) {
+    std::cout << "\n" << group.getGroupName() << ":\n";
+    for (const Standing& s : group.getStandings()) {
+        std::cout << "  Participant " << s.getParticipantId()
+                  << " | P=" << s.getMatchesPlayed()
+                  << " W=" << s.getWins()
+                  << " L=" << s.getLosses()
+                  << " Pts=" << s.getPoints()
+                  << " PD=" << s.getPointDifference() << "\n";
+    }
+}
+
+if (engine.isGroupStageComplete(groupTournament) &&
+    engine.generateKnockoutStage(groupTournament)) {
+    std::cout << "\nKNOCKOUT STAGE GENERATED\n";
+    std::cout << "========================\n";
+
+    // Play through knockout rounds
+    for (std::size_t rIdx = 0; rIdx < groupTournament.getRounds().size(); ++rIdx) {
+        const Round& koRound = groupTournament.getRounds()[rIdx];
+        std::cout << "\n" << koRound.getRoundName() << "\n";
+        for (std::size_t mIdx = 0; mIdx < koRound.getMatches().size(); ++mIdx) {
+            const Match& m = groupTournament.getRounds()[rIdx].getMatches()[mIdx];
+            std::cout << "  Match " << m.getMatchId() << ": Participant "
+                      << m.getParticipant1Id() << " vs Participant "
+                      << m.getParticipant2Id() << "\n";
+            if (m.getStatus() != MatchStatus::COMPLETED &&
+                m.getParticipant1Id() != -1 &&
+                m.getParticipant2Id() != -1) {
+                engine.recordResult(
+                    groupTournament,
+                    m.getMatchId(),
+                    m.getParticipant1Id()
+                );
+            }
+        }
+    }
+
+    int championId = engine.getTournamentWinnerId(groupTournament);
+    std::cout << "\nGroup+Knockout Champion: Participant " << championId << "\n";
 }
 
     return 0;

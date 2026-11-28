@@ -39,8 +39,30 @@ std::vector<Round> TournamentEngine::generateFixtures(
             return {};
         }
 
-        case TournamentFormat::GROUP_KNOCKOUT:
-            return {};
+        case TournamentFormat::GROUP_KNOCKOUT: {
+            std::vector<Group> groups = generateGroups(tournament);
+            if (groups.empty()) {
+                return {};
+            }
+            std::vector<Round> allRounds;
+            int nextRoundId = 1;
+            int nextMatchId = 1;
+            for (const Group& group : groups) {
+                std::vector<Round> groupRounds = generateRoundRobinRounds(
+                    group.getParticipants(),
+                    tournament.getTournamentId(),
+                    nextRoundId,
+                    nextMatchId,
+                    group.getGroupName() + " - Round "
+                );
+                for (const Round& r : groupRounds) {
+                    nextRoundId++;
+                    nextMatchId += static_cast<int>(r.getMatches().size());
+                    allRounds.push_back(r);
+                }
+            }
+            return allRounds;
+        }
 
         default:
             return {};
@@ -55,304 +77,137 @@ std::vector<Round> TournamentEngine::generateFixtures(
 std::vector<Round> TournamentEngine::generateKnockout(
     const Tournament& tournament
 ) {
+    return generateKnockoutFromSeededParticipants(
+        seedParticipants(tournament),
+        tournament.getTournamentId(),
+        1,
+        1,
+        ""
+    );
+}
+
+std::vector<Round> TournamentEngine::generateKnockoutFromSeededParticipants(
+    const std::vector<Participant*>& seededParticipants,
+    int tournamentId,
+    int startingRoundId,
+    int startingMatchId,
+    const std::string& roundNamePrefix
+) const {
 
     std::vector<Round> rounds;
 
-
-    // --------------------------------------------------------
-    // STEP 1: Count participants
-    // --------------------------------------------------------
-
-    int participantCount =
-        static_cast<int>(
-            tournament.getParticipants().size()
-        );
-
-
+    int participantCount = static_cast<int>(seededParticipants.size());
     if (participantCount < 2) {
-
         return rounds;
     }
 
+    int bracketSize = nextPowerOfTwo(participantCount);
+    std::vector<int> seedPositions = generateSeedPositions(bracketSize);
 
-    // --------------------------------------------------------
-    // STEP 2: Calculate bracket size
-    // --------------------------------------------------------
-
-    int bracketSize =
-        nextPowerOfTwo(participantCount);
-
-
-    // --------------------------------------------------------
-    // STEP 3: Seed participants
-    // --------------------------------------------------------
-
-    std::vector<Participant*> seededParticipants =
-        seedParticipants(tournament);
-
-
-    // --------------------------------------------------------
-    // STEP 4: Generate seed positions
-    // --------------------------------------------------------
-
-    std::vector<int> seedPositions =
-        generateSeedPositions(bracketSize);
-
-
-    // --------------------------------------------------------
-    // STEP 5: Create bracket slots
-    // --------------------------------------------------------
-
-    std::vector<Participant*> bracketSlots(
-        bracketSize,
-        nullptr
-    );
-
-
+    std::vector<Participant*> bracketSlots(bracketSize, nullptr);
     for (int i = 0; i < bracketSize; i++) {
-
-        int seed =
-            seedPositions[i];
-
-
+        int seed = seedPositions[i];
         if (seed <= participantCount) {
-
-            bracketSlots[i] =
-                seededParticipants[seed - 1];
+            bracketSlots[i] = seededParticipants[seed - 1];
         }
     }
 
-
-    // --------------------------------------------------------
-    // STEP 6: Calculate number of rounds
-    // --------------------------------------------------------
-
     int numberOfRounds = 0;
-
     int temp = bracketSize;
-
-
     while (temp > 1) {
-
         temp /= 2;
-
         numberOfRounds++;
     }
 
-
-    // --------------------------------------------------------
-    // STEP 7: Create Round 1
-    // --------------------------------------------------------
+    std::string firstRoundName = roundNamePrefix + "Round 1";
+    if (!roundNamePrefix.empty() && numberOfRounds == 1) {
+        firstRoundName = roundNamePrefix + "Final";
+    }
 
     Round firstRound(
+        startingRoundId,
+        tournamentId,
         1,
-        tournament.getTournamentId(),
-        1,
-        "Round 1"
+        firstRoundName
     );
 
+    int nextMatchId = startingMatchId;
 
-    int nextMatchId = 1;
-
-
-    // --------------------------------------------------------
-    // STEP 8: Create Round 1 matches
-    // --------------------------------------------------------
-
-    for (
-        int i = 0;
-        i < bracketSize;
-        i += 2
-    ) {
-
+    for (int i = 0; i < bracketSize; i += 2) {
         Match match(
             nextMatchId,
             firstRound.getRoundId(),
             (i / 2) + 1
         );
 
-
-        Participant* p1 =
-            bracketSlots[i];
-
-
-        Participant* p2 =
-            bracketSlots[i + 1];
-
+        Participant* p1 = bracketSlots[i];
+        Participant* p2 = bracketSlots[i + 1];
 
         if (p1 != nullptr) {
-
-            match.setParticipant1Id(
-                p1->getId()
-            );
+            match.setParticipant1Id(p1->getId());
         }
-
-
         if (p2 != nullptr) {
-
-            match.setParticipant2Id(
-                p2->getId()
-            );
+            match.setParticipant2Id(p2->getId());
         }
 
-
-        // ----------------------------------------------------
-        // Handle BYE
-        // ----------------------------------------------------
-
-        if (
-            p1 != nullptr &&
-            p2 == nullptr
-        ) {
-
-            match.setWinnerId(
-                p1->getId()
-            );
-
-            match.setStatus(
-                MatchStatus::COMPLETED
-            );
+        if (p1 != nullptr && p2 == nullptr) {
+            match.setWinnerId(p1->getId());
+            match.setStatus(MatchStatus::COMPLETED);
+        } else if (p1 == nullptr && p2 != nullptr) {
+            match.setWinnerId(p2->getId());
+            match.setStatus(MatchStatus::COMPLETED);
         }
-
-
-        else if (
-            p1 == nullptr &&
-            p2 != nullptr
-        ) {
-
-            match.setWinnerId(
-                p2->getId()
-            );
-
-            match.setStatus(
-                MatchStatus::COMPLETED
-            );
-        }
-
 
         firstRound.addMatch(match);
-
         nextMatchId++;
     }
 
-
     rounds.push_back(firstRound);
 
+    int matchesInPreviousRound = bracketSize / 2;
 
-    // --------------------------------------------------------
-    // STEP 9: Create remaining rounds
-    // --------------------------------------------------------
-
-    int matchesInPreviousRound =
-        bracketSize / 2;
-
-
-    for (
-        int roundNumber = 2;
-        roundNumber <= numberOfRounds;
-        roundNumber++
-    ) {
-
+    for (int roundNumber = 2; roundNumber <= numberOfRounds; roundNumber++) {
         std::string roundName;
-
-
-        if (
-            roundNumber ==
-            numberOfRounds
-        ) {
-
-            roundName = "Final";
+        if (roundNumber == numberOfRounds) {
+            roundName = roundNamePrefix + "Final";
+        } else {
+            roundName = roundNamePrefix + "Round " + std::to_string(roundNumber);
         }
-
-        else {
-
-            roundName =
-                "Round " +
-                std::to_string(roundNumber);
-        }
-
 
         Round round(
-            roundNumber,
-            tournament.getTournamentId(),
+            startingRoundId + roundNumber - 1,
+            tournamentId,
             roundNumber,
             roundName
         );
 
+        int matchesInCurrentRound = matchesInPreviousRound / 2;
 
-        int matchesInCurrentRound =
-            matchesInPreviousRound / 2;
-
-
-        for (
-            int i = 0;
-            i < matchesInCurrentRound;
-            i++
-        ) {
-
+        for (int i = 0; i < matchesInCurrentRound; i++) {
             Match match(
                 nextMatchId,
                 round.getRoundId(),
                 i + 1
             );
 
+            int firstMatchOfPreviousRound = nextMatchId - matchesInPreviousRound;
+            int sourceMatch1 = firstMatchOfPreviousRound + (i * 2);
+            int sourceMatch2 = firstMatchOfPreviousRound + (i * 2) + 1;
 
-            int firstMatchOfPreviousRound =
-                nextMatchId -
-                matchesInPreviousRound;
-
-
-            int sourceMatch1 =
-                firstMatchOfPreviousRound +
-                (i * 2);
-
-
-            int sourceMatch2 =
-                firstMatchOfPreviousRound +
-                (i * 2) +
-                1;
-
-
-            match.setSourceMatch1Id(
-                sourceMatch1
-            );
-
-
-            match.setSourceMatch2Id(
-                sourceMatch2
-            );
-
+            match.setSourceMatch1Id(sourceMatch1);
+            match.setSourceMatch2Id(sourceMatch2);
 
             round.addMatch(match);
-
             nextMatchId++;
         }
 
-
         rounds.push_back(round);
-
-
-        matchesInPreviousRound =
-            matchesInCurrentRound;
+        matchesInPreviousRound = matchesInCurrentRound;
     }
 
-
-    // --------------------------------------------------------
-    // STEP 10: Propagate BYE winners
-    // --------------------------------------------------------
-
     for (Round& round : rounds) {
-
-        for (
-            const Match& match :
-            round.getMatches()
-        ) {
-
-            if (
-                match.getStatus() ==
-                MatchStatus::COMPLETED
-            ) {
-
+        for (const Match& match : round.getMatches()) {
+            if (match.getStatus() == MatchStatus::COMPLETED) {
                 propagateWinner(
                     rounds,
                     match.getMatchId(),
@@ -361,7 +216,6 @@ std::vector<Round> TournamentEngine::generateKnockout(
             }
         }
     }
-
 
     return rounds;
 }
@@ -374,95 +228,51 @@ std::vector<Round> TournamentEngine::generateKnockout(
 std::vector<Round> TournamentEngine::generateRoundRobin(
     const Tournament& tournament
 ) {
+    return generateRoundRobinRounds(
+        tournament.getParticipants(),
+        tournament.getTournamentId(),
+        1,
+        1,
+        "Round "
+    );
+}
+
+std::vector<Round> TournamentEngine::generateRoundRobinRounds(
+    const std::vector<Participant*>& inputParticipants,
+    int tournamentId,
+    int startingRoundId,
+    int startingMatchId,
+    const std::string& roundNamePrefix
+) const {
 
     std::vector<Round> rounds;
+    std::vector<Participant*> participants = inputParticipants;
 
-
-    // --------------------------------------------------------
-    // STEP 1: Get participants
-    // --------------------------------------------------------
-
-    std::vector<Participant*> participants =
-        tournament.getParticipants();
-
-
-    int participantCount =
-        static_cast<int>(participants.size());
-
-
+    int participantCount = static_cast<int>(participants.size());
     if (participantCount < 2) {
-
         return rounds;
     }
 
-
-
-
-    // --------------------------------------------------------
-    // STEP 2: Handle odd number of participants
-    // --------------------------------------------------------
-
     if (participantCount % 2 != 0) {
-
         participants.push_back(nullptr);
-
         participantCount++;
     }
 
+    int numberOfRounds = participantCount - 1;
+    int matchesPerRound = participantCount / 2;
+    int nextMatchId = startingMatchId;
 
-    // --------------------------------------------------------
-    // STEP 3: Number of rounds
-    // --------------------------------------------------------
-
-    int numberOfRounds =
-        participantCount - 1;
-
-
-    int matchesPerRound =
-        participantCount / 2;
-
-
-    int nextMatchId = 1;
-
-
-    // --------------------------------------------------------
-    // STEP 4: Create Round Robin rounds
-    // --------------------------------------------------------
-
-    for (
-        int roundNumber = 1;
-        roundNumber <= numberOfRounds;
-        roundNumber++
-    ) {
-
+    for (int roundNumber = 1; roundNumber <= numberOfRounds; roundNumber++) {
         Round round(
+            startingRoundId + roundNumber - 1,
+            tournamentId,
             roundNumber,
-            tournament.getTournamentId(),
-            roundNumber,
-            "Round " +
-            std::to_string(roundNumber)
+            roundNamePrefix + std::to_string(roundNumber)
         );
 
-
-        // ----------------------------------------------------
-        // STEP 5: Create matches
-        // ----------------------------------------------------
-
-        for (
-            int i = 0;
-            i < matchesPerRound;
-            i++
-        ) {
-
-            Participant* p1 =
-                participants[i];
-
-
-            Participant* p2 =
-                participants[
-                    participantCount - 1 - i
-                ];
-
+        for (int i = 0; i < matchesPerRound; i++) {
+            Participant* p1 = participants[i];
+            Participant* p2 = participants[participantCount - 1 - i];
 
             Match match(
                 nextMatchId,
@@ -470,93 +280,38 @@ std::vector<Round> TournamentEngine::generateRoundRobin(
                 i + 1
             );
 
-
             if (p1 != nullptr) {
-
-                match.setParticipant1Id(
-                    p1->getId()
-                );
+                match.setParticipant1Id(p1->getId());
             }
-
-
             if (p2 != nullptr) {
-
-                match.setParticipant2Id(
-                    p2->getId()
-                );
+                match.setParticipant2Id(p2->getId());
             }
 
-
-            // ------------------------------------------------
-            // Handle BYE
-            // ------------------------------------------------
-
-            if (
-                p1 == nullptr &&
-                p2 != nullptr
-            ) {
-
-                match.setWinnerId(
-                    p2->getId()
-                );
-
-                match.setStatus(
-                    MatchStatus::COMPLETED
-                );
+            if (p1 == nullptr && p2 != nullptr) {
+                match.setWinnerId(p2->getId());
+                match.setStatus(MatchStatus::COMPLETED);
+            } else if (p1 != nullptr && p2 == nullptr) {
+                match.setWinnerId(p1->getId());
+                match.setStatus(MatchStatus::COMPLETED);
             }
-
-
-            else if (
-                p1 != nullptr &&
-                p2 == nullptr
-            ) {
-
-                match.setWinnerId(
-                    p1->getId()
-                );
-
-                match.setStatus(
-                    MatchStatus::COMPLETED
-                );
-            }
-
 
             round.addMatch(match);
-
             nextMatchId++;
         }
 
-
         rounds.push_back(round);
 
-
-        // ----------------------------------------------------
-        // STEP 6: Rotate participants
-        // ----------------------------------------------------
-
-        Participant* last =
-            participants.back();
-
-
-        for (
-            int i = participantCount - 1;
-            i > 1;
-            i--
-        ) {
-
-            participants[i] =
-                participants[i - 1];
+        Participant* last = participants.back();
+        for (int i = participantCount - 1; i > 1; i--) {
+            participants[i] = participants[i - 1];
         }
-
-
         participants[1] = last;
     }
-
 
     return rounds;
 }
 
-   // ============================================================
+// ============================================================
 // GENERATE GROUPS
 // ============================================================
 
@@ -566,126 +321,79 @@ std::vector<Group> TournamentEngine::generateGroups(
 
     std::vector<Group> groups;
 
-    // --------------------------------------------------------
-    // STEP 1: Read number of groups
-    // --------------------------------------------------------
-
-    int numberOfGroups =
-        tournament.getRules().getNumberOfGroups();
-
-    // --------------------------------------------------------
-    // STEP 2: Validate configuration
-    // --------------------------------------------------------
+    int numberOfGroups = tournament.getRules().getNumberOfGroups();
+    int qualifiersPerGroup = tournament.getRules().getQualifiersPerGroup();
 
     if (numberOfGroups <= 0) {
         return groups;
     }
 
-    const std::vector<Participant*>& participants =
-        tournament.getParticipants();
-
-    if (participants.empty()) {
+    const std::vector<Participant*>& participants = tournament.getParticipants();
+    if (participants.empty() || participants.size() < static_cast<std::size_t>(numberOfGroups)) {
         return groups;
     }
 
-    // For the first version, participants must
-    // divide equally among groups.
-    if (
-        participants.size() % numberOfGroups != 0
-    ) {
+    // Prevent null or duplicate participant assignments
+    std::unordered_set<int> seenIds;
+    for (Participant* p : participants) {
+        if (p == nullptr || !seenIds.insert(p->getId()).second) {
+            return groups;
+        }
+    }
+
+    int minGroupSize = static_cast<int>(participants.size()) / numberOfGroups;
+    if (minGroupSize < 2) {
         return groups;
     }
 
-    int participantsPerGroup =
-        static_cast<int>(
-            participants.size() / numberOfGroups
-        );
+    if (qualifiersPerGroup > 0) {
+        if (qualifiersPerGroup > minGroupSize) {
+            return groups;
+        }
+        if (numberOfGroups * qualifiersPerGroup < 2) {
+            return groups;
+        }
+    }
 
-    if (participantsPerGroup <= 0) {
+    std::vector<Participant*> seededParticipants = seedParticipants(tournament);
+    if (seededParticipants.size() != participants.size()) {
         return groups;
     }
 
-    // --------------------------------------------------------
-    // STEP 3: Seed participants
-    // --------------------------------------------------------
-
-    std::vector<Participant*> seededParticipants =
-        seedParticipants(tournament);
-
-    if (
-        seededParticipants.size() !=
-        participants.size()
-    ) {
-        return groups;
-    }
-
-    // --------------------------------------------------------
-    // STEP 4: Create groups
-    // --------------------------------------------------------
-
-    for (
-        int i = 0;
-        i < numberOfGroups;
-        i++
-    ) {
-
-        char groupLetter =
-            static_cast<char>('A' + i);
-
+    for (int i = 0; i < numberOfGroups; i++) {
+        char groupLetter = static_cast<char>('A' + i);
         std::string groupName = "Group ";
-        groupName += groupLetter;
-
-        Group group(
-            i + 1,
-            groupName
-        );
-
-        groups.push_back(group);
+        if (i < 26) {
+            groupName += groupLetter;
+        } else {
+            groupName += std::to_string(i + 1);
+        }
+        groups.emplace_back(i + 1, groupName);
     }
-
-    // --------------------------------------------------------
-    // STEP 5: Snake distribution
-    // --------------------------------------------------------
 
     int groupIndex = 0;
     int direction = 1;
 
-    for (
-        std::size_t i = 0;
-        i < seededParticipants.size();
-        i++
-    ) {
-
-        groups[groupIndex].addParticipant(
-            seededParticipants[i]
-        );
+    for (std::size_t i = 0; i < seededParticipants.size(); i++) {
+        groups[groupIndex].addParticipant(seededParticipants[i]);
 
         if (direction == 1) {
-
-            if (
-                groupIndex ==
-                numberOfGroups - 1
-            ) {
+            if (groupIndex == numberOfGroups - 1) {
                 direction = -1;
-            }
-            else {
+            } else {
                 groupIndex++;
             }
-
-        }
-        else {
-
+        } else {
             if (groupIndex == 0) {
                 direction = 1;
-            }
-            else {
+            } else {
                 groupIndex--;
             }
         }
     }
 
     return groups;
-} 
+}
 
 // ============================================================
 // NEXT POWER OF TWO
@@ -1148,11 +856,16 @@ else {
 void TournamentEngine::sortStandings(
     Tournament& tournament
 ) {
-    std::vector<Standing>& standings =
-        tournament.getStandings();
+    sortStandingsList(
+        tournament.getStandings(),
+        tournament.getRules().getTieBreakMethod()
+    );
+}
 
-    const TieBreakMethod tieBreak =
-        tournament.getRules().getTieBreakMethod();
+void TournamentEngine::sortStandingsList(
+    std::vector<Standing>& standings,
+    TieBreakMethod tieBreak
+) {
 
 
     // --------------------------------------------------------
@@ -1630,7 +1343,74 @@ bool TournamentEngine::recordResult(
         return res.success;
     }
 
-    // 2. Native C++ Formats: Single Elimination and Round Robin
+    // 2. Group Stage + Knockout (Native C++ with optional Python score validation)
+    if (format == TournamentFormat::GROUP_KNOCKOUT) {
+        Match* groupMatch = nullptr;
+        for (Group& g : tournament.getGroups()) {
+            for (Round& r : g.getRounds()) {
+                groupMatch = r.findMatchById(matchId);
+                if (groupMatch) break;
+            }
+            if (groupMatch) break;
+        }
+
+        if (groupMatch != nullptr) {
+            if (groupMatch->getStatus() == MatchStatus::COMPLETED ||
+                groupMatch->getStatus() == MatchStatus::CANCELLED) {
+                return false;
+            }
+            int p1Id = groupMatch->getParticipant1Id();
+            int p2Id = groupMatch->getParticipant2Id();
+            if (p1Id == -1 || p2Id == -1) return false;
+
+            if (!scoreDataJsonStr.empty()) {
+                json scoreData = json::object();
+                try {
+                    scoreData = json::parse(scoreDataJsonStr);
+                } catch (...) {
+                    return false;
+                }
+
+                PythonEngineBridge defaultBridge;
+                PythonEngineBridge* bridge = bridge_ ? bridge_ : &defaultBridge;
+                bool allowDraws = sportAllowsDraws(tournament.getSport());
+                auto valRes = bridge->validateScore(
+                    tournament.getSport(),
+                    p1Id,
+                    p2Id,
+                    scoreData,
+                    allowDraws
+                );
+                if (!valRes.success || !valRes.data.has_value() || !valRes.data->isValid) {
+                    return false;
+                }
+                int g1 = valRes.data->isDraw ? 0 : (valRes.data->winnerId == p1Id ? 1 : 0);
+                int g2 = valRes.data->isDraw ? 0 : (valRes.data->winnerId == p2Id ? 1 : 0);
+                return recordGroupMatchResult(
+                    tournament,
+                    matchId,
+                    g1,
+                    g2,
+                    valRes.data->p1Score,
+                    valRes.data->p2Score,
+                    valRes.data->isDraw
+                );
+            }
+
+            if (isDraw) {
+                return recordGroupMatchResult(tournament, matchId, 0, 0, 0, 0, true);
+            }
+            if (winnerId == p1Id) {
+                return recordGroupMatchResult(tournament, matchId, 1, 0, 1, 0, false);
+            }
+            if (winnerId == p2Id) {
+                return recordGroupMatchResult(tournament, matchId, 0, 1, 0, 1, false);
+            }
+            return false;
+        }
+    }
+
+    // 3. Native C++ Formats: Single Elimination, Round Robin, and Knockout stage of Group+Knockout
     int finalWinnerId = winnerId;
     int finalLoserId = loserId;
     bool finalIsDraw = isDraw;
@@ -1676,8 +1456,9 @@ bool TournamentEngine::recordResult(
         finalLoserId = valRes.data->loserId;
         finalIsDraw = valRes.data->isDraw;
 
-        if (format == TournamentFormat::SINGLE_ELIMINATION && (finalIsDraw || finalWinnerId == -1)) {
-            // Single elimination knockouts cannot end in a draw
+        if ((format == TournamentFormat::SINGLE_ELIMINATION || format == TournamentFormat::GROUP_KNOCKOUT) &&
+            (finalIsDraw || finalWinnerId == -1)) {
+            // Knockout matches cannot end in a draw
             return false;
         }
 
@@ -1696,6 +1477,394 @@ bool TournamentEngine::recordResult(
         }
     }
 
-    // Native C++ Single Elimination recordResult
-    return recordResult(tournament.getRounds(), matchId, finalWinnerId);
+    // Native C++ Single Elimination / Knockout stage recordResult
+    bool ok = recordResult(tournament.getRounds(), matchId, finalWinnerId);
+    if (ok && format == TournamentFormat::GROUP_KNOCKOUT && getTournamentWinnerId(tournament) != -1) {
+        tournament.setStatus(TournamentStatus::COMPLETED);
+    }
+    return ok;
+}
+
+// ============================================================
+// SPORT DRAWS HELPER
+// ============================================================
+
+bool TournamentEngine::sportAllowsDraws(const std::string& sport) {
+    std::string normalized;
+    for (unsigned char c : sport) {
+        if (std::isalnum(c)) {
+            normalized.push_back(static_cast<char>(std::tolower(c)));
+        }
+    }
+    return normalized == "football" ||
+           normalized == "soccer" ||
+           normalized == "hockey" ||
+           normalized == "fieldhockey" ||
+           normalized == "icehockey";
+}
+
+bool TournamentEngine::updateMatchInRounds(
+    std::vector<Round>& rounds,
+    int matchId,
+    int winnerId,
+    MatchStatus status
+) {
+    for (Round& round : rounds) {
+        Match* match = round.findMatchById(matchId);
+        if (match != nullptr) {
+            match->setWinnerId(winnerId);
+            match->setStatus(status);
+            return true;
+        }
+    }
+    return false;
+}
+
+// ============================================================
+// GROUP STAGE + KNOCKOUT LIFECYCLE
+// ============================================================
+
+bool TournamentEngine::generateGroupStage(Tournament& tournament) {
+    int numberOfGroups = tournament.getRules().getNumberOfGroups();
+    int qualifiersPerGroup = tournament.getRules().getQualifiersPerGroup();
+
+    if (numberOfGroups <= 0 || qualifiersPerGroup <= 0) {
+        return false;
+    }
+    if (numberOfGroups * qualifiersPerGroup < 2) {
+        return false;
+    }
+
+    std::vector<Group> groups = generateGroups(tournament);
+    if (groups.empty()) {
+        return false;
+    }
+
+    tournament.getGroups().clear();
+    tournament.getRounds().clear();
+    tournament.getStandings().clear();
+
+    int nextRoundId = 1;
+    int nextMatchId = 1;
+
+    for (Group& group : groups) {
+        std::vector<Round> groupRounds = generateRoundRobinRounds(
+            group.getParticipants(),
+            tournament.getTournamentId(),
+            nextRoundId,
+            nextMatchId,
+            group.getGroupName() + " - Round "
+        );
+
+        for (const Round& r : groupRounds) {
+            group.addRound(r);
+            nextRoundId++;
+            nextMatchId += static_cast<int>(r.getMatches().size());
+        }
+
+        for (Participant* p : group.getParticipants()) {
+            if (p != nullptr) {
+                group.addStanding(Standing(p->getId()));
+            }
+        }
+
+        tournament.addGroup(group);
+    }
+
+    tournament.setStatus(TournamentStatus::ONGOING);
+    return true;
+}
+
+bool TournamentEngine::recordGroupMatchResult(
+    Tournament& tournament,
+    int matchId,
+    int participant1GamesWon,
+    int participant2GamesWon,
+    int participant1Points,
+    int participant2Points,
+    bool allowDraw
+) {
+    if (participant1GamesWon < 0 || participant2GamesWon < 0 ||
+        participant1Points < 0 || participant2Points < 0) {
+        return false;
+    }
+
+    Group* targetGroup = nullptr;
+    Match* targetMatch = nullptr;
+
+    for (Group& group : tournament.getGroups()) {
+        for (Round& round : group.getRounds()) {
+            Match* m = round.findMatchById(matchId);
+            if (m != nullptr) {
+                targetGroup = &group;
+                targetMatch = m;
+                break;
+            }
+        }
+        if (targetMatch != nullptr) {
+            break;
+        }
+    }
+
+    if (targetGroup == nullptr || targetMatch == nullptr) {
+        return false;
+    }
+
+    int p1Id = targetMatch->getParticipant1Id();
+    int p2Id = targetMatch->getParticipant2Id();
+
+    if (p1Id == -1 || p2Id == -1) {
+        return false;
+    }
+
+    if (targetMatch->getStatus() == MatchStatus::COMPLETED ||
+        targetMatch->getStatus() == MatchStatus::CANCELLED) {
+        return false;
+    }
+
+    bool effectiveAllowDraw = allowDraw || sportAllowsDraws(tournament.getSport());
+    bool isDraw = (participant1GamesWon == participant2GamesWon);
+    if (isDraw && !effectiveAllowDraw) {
+        return false;
+    }
+
+    Standing* s1 = nullptr;
+    Standing* s2 = nullptr;
+    for (Standing& s : targetGroup->getStandings()) {
+        if (s.getParticipantId() == p1Id) s1 = &s;
+        if (s.getParticipantId() == p2Id) s2 = &s;
+    }
+
+    if (s1 == nullptr || s2 == nullptr) {
+        return false;
+    }
+
+    int winnerId = -1;
+    if (!isDraw) {
+        winnerId = (participant1GamesWon > participant2GamesWon) ? p1Id : p2Id;
+    }
+
+    targetMatch->setWinnerId(winnerId);
+    targetMatch->setStatus(MatchStatus::COMPLETED);
+
+    s1->addGames(participant1GamesWon, participant2GamesWon);
+    s2->addGames(participant2GamesWon, participant1GamesWon);
+    s1->addPoints(participant1Points, participant2Points);
+    s2->addPoints(participant2Points, participant1Points);
+
+    if (isDraw) {
+        s1->recordDraw();
+        s2->recordDraw();
+    } else if (winnerId == p1Id) {
+        s1->recordWin();
+        s2->recordLoss();
+        s1->recordHeadToHeadWin(p2Id);
+    } else {
+        s2->recordWin();
+        s1->recordLoss();
+        s2->recordHeadToHeadWin(p1Id);
+    }
+
+    sortStandingsList(
+        targetGroup->getStandings(),
+        tournament.getRules().getTieBreakMethod()
+    );
+
+    return true;
+}
+
+bool TournamentEngine::isGroupStageComplete(const Tournament& tournament) const {
+    const std::vector<Group>& groups = tournament.getGroups();
+    if (groups.empty()) {
+        return false;
+    }
+
+    for (const Group& group : groups) {
+        if (group.getRounds().empty()) {
+            return false;
+        }
+        for (const Round& round : group.getRounds()) {
+            for (const Match& match : round.getMatches()) {
+                if (match.getStatus() != MatchStatus::COMPLETED &&
+                    match.getStatus() != MatchStatus::CANCELLED) {
+                    return false;
+                }
+            }
+        }
+    }
+
+    return true;
+}
+
+std::vector<Participant*> TournamentEngine::qualifyParticipants(
+    const Tournament& tournament
+) const {
+    std::vector<Participant*> qualified;
+
+    if (!isGroupStageComplete(tournament)) {
+        return qualified;
+    }
+
+    int qualifiersPerGroup = tournament.getRules().getQualifiersPerGroup();
+    if (qualifiersPerGroup <= 0) {
+        return qualified;
+    }
+
+    const std::vector<Group>& groups = tournament.getGroups();
+    int numGroups = static_cast<int>(groups.size());
+    if (numGroups * qualifiersPerGroup < 2) {
+        return qualified;
+    }
+
+    // Rank each group's standings deterministically and collect [group][rank]
+    std::vector<std::vector<Participant*>> groupQualifiers(numGroups);
+    std::unordered_set<int> seenParticipantIds;
+
+    for (int g = 0; g < numGroups; g++) {
+        std::vector<Standing> sorted = groups[g].getStandings();
+        sortStandingsList(sorted, tournament.getRules().getTieBreakMethod());
+
+        if (static_cast<int>(sorted.size()) < qualifiersPerGroup) {
+            return {};
+        }
+
+        for (int q = 0; q < qualifiersPerGroup; q++) {
+            int pId = sorted[q].getParticipantId();
+            Participant* p = tournament.findParticipantById(pId);
+            if (p == nullptr || !seenParticipantIds.insert(pId).second) {
+                return {};
+            }
+            groupQualifiers[g].push_back(p);
+        }
+    }
+
+    // Order by rank tier: all 1st place teams, then all 2nd place teams, etc.
+    // For odd group counts (e.g. 3 groups), rotate lower tiers if needed so Round 1
+    // bracket pairings (seedPositions) avoid same-group rematches.
+    int totalQualifiers = numGroups * qualifiersPerGroup;
+    int bracketSize = nextPowerOfTwo(totalQualifiers);
+    std::vector<int> seedPositions = generateSeedPositions(bracketSize);
+
+    std::vector<std::vector<int>> tiers(qualifiersPerGroup, std::vector<int>(numGroups));
+    for (int q = 0; q < qualifiersPerGroup; q++) {
+        for (int g = 0; g < numGroups; g++) {
+            tiers[q][g] = g;
+        }
+    }
+
+    // Deterministically try shifting tiers > 0 if any Round 1 pair shares a group
+    if (numGroups > 1 && qualifiersPerGroup > 1) {
+        auto hasSameGroupR1Pair = [&](const std::vector<std::vector<int>>& candidateTiers) {
+            std::vector<int> seedToGroup(totalQualifiers, -1);
+            int idx = 0;
+            for (int q = 0; q < qualifiersPerGroup; q++) {
+                for (int g = 0; g < numGroups; g++) {
+                    seedToGroup[idx++] = candidateTiers[q][g];
+                }
+            }
+            for (int i = 0; i < bracketSize; i += 2) {
+                int s1 = seedPositions[i];
+                int s2 = seedPositions[i + 1];
+                if (s1 <= totalQualifiers && s2 <= totalQualifiers) {
+                    if (seedToGroup[s1 - 1] == seedToGroup[s2 - 1]) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        };
+
+        if (hasSameGroupR1Pair(tiers)) {
+            for (int shift = 1; shift < numGroups; shift++) {
+                std::vector<std::vector<int>> shifted = tiers;
+                for (int q = 1; q < qualifiersPerGroup; q++) {
+                    for (int g = 0; g < numGroups; g++) {
+                        shifted[q][g] = tiers[q][(g + shift * q) % numGroups];
+                    }
+                }
+                if (!hasSameGroupR1Pair(shifted)) {
+                    tiers = shifted;
+                    break;
+                }
+            }
+        }
+    }
+
+    qualified.reserve(totalQualifiers);
+    for (int q = 0; q < qualifiersPerGroup; q++) {
+        for (int g = 0; g < numGroups; g++) {
+            int groupIdx = tiers[q][g];
+            qualified.push_back(groupQualifiers[groupIdx][q]);
+        }
+    }
+
+    return qualified;
+}
+
+bool TournamentEngine::generateKnockoutStage(Tournament& tournament) {
+    if (!isGroupStageComplete(tournament)) {
+        return false;
+    }
+
+    // Prevent duplicate knockout generation
+    if (!tournament.getRounds().empty()) {
+        return false;
+    }
+
+    std::vector<Participant*> qualified = qualifyParticipants(tournament);
+    if (qualified.size() < 2) {
+        return false;
+    }
+
+    int maxRoundId = 0;
+    int maxMatchId = 0;
+    for (const Group& group : tournament.getGroups()) {
+        for (const Round& round : group.getRounds()) {
+            if (round.getRoundId() > maxRoundId) {
+                maxRoundId = round.getRoundId();
+            }
+            for (const Match& match : round.getMatches()) {
+                if (match.getMatchId() > maxMatchId) {
+                    maxMatchId = match.getMatchId();
+                }
+            }
+        }
+    }
+
+    std::vector<Round> knockoutRounds = generateKnockoutFromSeededParticipants(
+        qualified,
+        tournament.getTournamentId(),
+        maxRoundId + 1,
+        maxMatchId + 1,
+        "Knockout "
+    );
+
+    if (knockoutRounds.empty()) {
+        return false;
+    }
+
+    for (const Round& round : knockoutRounds) {
+        tournament.addRound(round);
+    }
+
+    return true;
+}
+
+int TournamentEngine::getTournamentWinnerId(const Tournament& tournament) const {
+    const std::vector<Round>& rounds = tournament.getRounds();
+    if (rounds.empty()) {
+        return -1;
+    }
+
+    const Round& finalRound = rounds.back();
+    if (finalRound.getMatches().size() != 1) {
+        return -1;
+    }
+
+    const Match& finalMatch = finalRound.getMatches().front();
+    if (finalMatch.getStatus() != MatchStatus::COMPLETED) {
+        return -1;
+    }
+
+    return finalMatch.getWinnerId();
 }

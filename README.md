@@ -187,3 +187,34 @@ cmake --build . --config Release
 ```
 
 *(Note: In environments where native C++ compilers are not pre-installed on the system PATH, the Python test suite and CLI integration tests provide complete end-to-end verification of all data contracts and format workflows.)*
+
+---
+
+## Group Stage + Knockout (`GROUP_KNOCKOUT`)
+
+The **Group Stage + Knockout** format combines independent Round Robin groups with a Single Elimination knockout bracket.
+
+### How It Works
+
+1. **Group Distribution (Snake Seeding):**
+   - Configured via `numberOfGroups` and `qualifiersPerGroup` in `TournamentRules`.
+   - Participants are sorted by ranking and distributed across groups using deterministic snake seeding (`A -> B -> ... -> Z -> Z -> ... -> B -> A`), supporting both even and uneven group sizes (each group must have at least 2 participants and at least `qualifiersPerGroup` participants).
+2. **Group Stage Fixtures:**
+   - Each group independently runs a Round Robin schedule using the circle method (odd-sized groups automatically receive `BYE` slots).
+   - All round IDs and match IDs are globally unique across groups.
+3. **Standings & Tie-Breaking:**
+   - Each group maintains its own `Standing` table tracking matches played, wins, draws (for draw-capable sports such as Football and Hockey), losses, points, games won/lost, and points/goals scored/conceded.
+   - Standings are sorted by points descending, followed by the configured `TieBreakMethod` (`HEAD_TO_HEAD`, `GAME_DIFFERENCE`, `POINT_DIFFERENCE`, or `TOTAL_POINTS`) with a deterministic participant ID fallback.
+4. **Qualification & Cross-Group Seeding:**
+   - Qualification is blocked until every group match is completed.
+   - Top `qualifiersPerGroup` teams from each group are collected rank-by-rank and cross-seeded so Round 1 of the knockout stage avoids same-group rematches wherever possible (e.g., `A1 vs B2`, `B1 vs A2` for 2 groups).
+5. **Knockout Bracket:**
+   - Reuses the Single Elimination generator (including power-of-two sizing, `BYE` propagation for non-power-of-two qualifier counts, and automatic winner advancement) through to the Final and champion identification.
+
+### CLI Execution Example
+
+```bash
+echo '{"tournament": {"tournamentId": 1, "name": "Club Cup", "sport": "Football", "category": "Open", "rules": {"format": "GROUP_KNOCKOUT", "numberOfGroups": 2, "qualifiersPerGroup": 2, "tieBreakMethod": "POINT_DIFFERENCE"}, "participants": [{"id": 1, "name": "Team 1", "rankingValue": 1, "type": "TEAM"}, {"id": 2, "name": "Team 2", "rankingValue": 2, "type": "TEAM"}, {"id": 3, "name": "Team 3", "rankingValue": 3, "type": "TEAM"}, {"id": 4, "name": "Team 4", "rankingValue": 4, "type": "TEAM"}, {"id": 5, "name": "Team 5", "rankingValue": 5, "type": "TEAM"}, {"id": 6, "name": "Team 6", "rankingValue": 6, "type": "TEAM"}]}}' | python -m python_engine.cli generate
+```
+
+Expected output returns `"success": true` with `data.tournament.groups` populated with Round Robin rounds and initialized standings. Recording all group match results via `python -m python_engine.cli record` automatically populates `data.tournament.rounds` with the knockout bracket.

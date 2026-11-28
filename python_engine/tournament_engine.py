@@ -13,6 +13,7 @@ from python_engine.models.match import Match
 from python_engine.formats.base_format import BaseFormat
 from python_engine.formats.double_elimination import DoubleElimination
 from python_engine.formats.swiss import SwissSystem
+from python_engine.formats.group_knockout import GroupKnockout
 from python_engine.sports.registry import sport_registry
 
 
@@ -23,6 +24,7 @@ class TournamentEngine:
         self._format_registry: Dict[TournamentFormat, BaseFormat] = {
             TournamentFormat.DOUBLE_ELIMINATION: DoubleElimination(),
             TournamentFormat.SWISS: SwissSystem(),
+            TournamentFormat.GROUP_KNOCKOUT: GroupKnockout(),
         }
 
     def register_format(self, format_type: TournamentFormat, format_instance: BaseFormat) -> None:
@@ -103,9 +105,21 @@ class TournamentEngine:
                     return False
 
                 # Competition format determines whether regulation draws are acceptable
-                format_allows_draws = tournament.rules.format in (
-                    TournamentFormat.ROUND_ROBIN,
-                    TournamentFormat.SWISS,
+                is_group_match = any(
+                    r.find_match_by_id(match_id) is not None
+                    for g in tournament.groups
+                    for r in g.rounds
+                )
+                format_allows_draws = (
+                    tournament.rules.format in (
+                        TournamentFormat.ROUND_ROBIN,
+                        TournamentFormat.SWISS,
+                    )
+                    or (
+                        tournament.rules.format == TournamentFormat.GROUP_KNOCKOUT
+                        and is_group_match
+                        and sport.allows_draws_by_nature
+                    )
                 )
                 allow_draws = kwargs.pop("allow_draws", format_allows_draws)
 

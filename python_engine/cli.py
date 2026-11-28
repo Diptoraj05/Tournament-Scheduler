@@ -185,15 +185,8 @@ def handle_record(payload: Dict[str, Any]) -> None:
     except Exception as e:
         emit_error(f"Failed to deserialize tournament: {e}", "DESERIALIZATION_ERROR")
 
-    # Locate match
-    target_match = None
-    for r in tournament.rounds:
-        for m in r.matches:
-            if m.match_id == int(match_id):
-                target_match = m
-                break
-        if target_match:
-            break
+    # Locate match (searches both knockout rounds and group stage rounds)
+    target_match = tournament.find_match_by_id(int(match_id))
 
     if target_match is None:
         emit_error(f"Match #{match_id} not found in tournament.", "MATCH_NOT_FOUND")
@@ -207,9 +200,17 @@ def handle_record(payload: Dict[str, Any]) -> None:
         sport_name = tournament.sport
         if sport_registry.has(sport_name):
             sport = sport_registry.get(sport_name)
-            allow_draws = getattr(tournament.rules, "allow_draws", False)
-            if hasattr(tournament.rules, "points_for_draw") and tournament.rules.points_for_draw > 0:
-                allow_draws = True
+            is_group_match = any(
+                r.find_match_by_id(int(match_id)) is not None
+                for g in tournament.groups
+                for r in g.rounds
+            )
+            if tournament.rules.format == TournamentFormat.GROUP_KNOCKOUT:
+                allow_draws = is_group_match and sport.allows_draws_by_nature
+            else:
+                allow_draws = getattr(tournament.rules, "allow_draws", False)
+                if hasattr(tournament.rules, "points_for_draw") and tournament.rules.points_for_draw > 0:
+                    allow_draws = True
 
             val_result = sport.validate_and_interpret_score(
                 participant1_id=target_match.participant1_id,

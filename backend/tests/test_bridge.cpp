@@ -1,5 +1,6 @@
 #include <iostream>
 #include <cassert>
+#include <set>
 #include <string>
 #include <vector>
 #include <nlohmann/json.hpp>
@@ -536,6 +537,200 @@ void test_match_status_cancelled_grand_final_reset() {
     TEST_ASSERT(foundResetMatch, "Reset Final match was found in tournament rounds");
 }
 
+void test_group_knockout_8_teams_2_groups() {
+    std::cout << "\nRunning: test_group_knockout_8_teams_2_groups" << std::endl;
+
+    TournamentRules rules(
+        TournamentFormat::GROUP_KNOCKOUT, MatchFormat::BEST_OF_3,
+        21, 2, 30, SeedingMethod::RANKING, ByePolicy::HIGHEST_SEEDS, 10, 30,
+        TieBreakMethod::POINT_DIFFERENCE, 2, 2
+    );
+    Tournament tournament(100, "GK 8 Teams", "Badminton", "Singles", rules);
+    std::vector<Player> players;
+    for (int i = 1; i <= 8; ++i) {
+        players.emplace_back(100 + i, "Player " + std::to_string(i), i, 1000 - i * 50);
+    }
+    for (auto& p : players) {
+        tournament.addParticipant(&p);
+    }
+
+    TournamentEngine engine;
+    TEST_ASSERT(engine.generateGroupStage(tournament), "Group stage generated for 8 teams in 2 groups");
+    TEST_ASSERT(tournament.getGroups().size() == 2, "Created 2 groups");
+    TEST_ASSERT(tournament.getGroups()[0].getParticipants().size() == 4, "Group A has 4 participants");
+    TEST_ASSERT(tournament.getGroups()[1].getParticipants().size() == 4, "Group B has 4 participants");
+
+    // Verify premature qualification / knockout rejection
+    TEST_ASSERT(!engine.isGroupStageComplete(tournament), "Group stage is not complete initially");
+    TEST_ASSERT(engine.qualifyParticipants(tournament).empty(), "Cannot qualify before group stage completes");
+    TEST_ASSERT(!engine.generateKnockoutStage(tournament), "Cannot generate knockout before group stage completes");
+
+    // Verify 6 unique matches per group, no cross-group matches
+    std::set<int> seenMatchIds;
+    int groupAMatches = 0;
+    for (const auto& r : tournament.getGroups()[0].getRounds()) {
+        for (const auto& m : r.getMatches()) {
+            TEST_ASSERT(seenMatchIds.insert(m.getMatchId()).second, "Unique match ID in Group A");
+            TEST_ASSERT(m.getParticipant1Id() != m.getParticipant2Id(), "No self-match");
+            groupAMatches++;
+        }
+    }
+    TEST_ASSERT(groupAMatches == 6, "Group A has 6 round-robin matches");
+
+    // Play all group matches: lower participant ID wins 2-0 (42-30)
+    for (const auto& g : tournament.getGroups()) {
+        for (const auto& r : g.getRounds()) {
+            for (const auto& m : r.getMatches()) {
+                bool p1Wins = m.getParticipant1Id() < m.getParticipant2Id();
+                bool ok = engine.recordGroupMatchResult(
+                    tournament, m.getMatchId(),
+                    p1Wins ? 2 : 0, p1Wins ? 0 : 2,
+                    p1Wins ? 42 : 30, p1Wins ? 30 : 42
+                );
+                TEST_ASSERT(ok, "Group match result recorded");
+            }
+        }
+    }
+
+    TEST_ASSERT(engine.isGroupStageComplete(tournament), "Group stage complete after all matches");
+    auto qualified = engine.qualifyParticipants(tournament);
+    TEST_ASSERT(qualified.size() == 4, "4 participants qualified (2 per group)");
+    TEST_ASSERT(engine.generateKnockoutStage(tournament), "Knockout stage generated");
+    TEST_ASSERT(!engine.generateKnockoutStage(tournament), "Duplicate knockout generation rejected");
+    TEST_ASSERT(tournament.getRounds().size() == 2, "Knockout has 2 rounds (SF + Final)");
+
+    // Verify cross-group seeding in SF: Group A #1 vs Group B #2, Group B #1 vs Group A #2
+    const auto& sfMatches = tournament.getRounds()[0].getMatches();
+    TEST_ASSERT(sfMatches.size() == 2, "2 Semifinal matches");
+    int a1 = tournament.getGroups()[0].getStandings()[0].getParticipantId();
+    int a2 = tournament.getGroups()[0].getStandings()[1].getParticipantId();
+    int b1 = tournament.getGroups()[1].getStandings()[0].getParticipantId();
+    int b2 = tournament.getGroups()[1].getStandings()[1].getParticipantId();
+    TEST_ASSERT(sfMatches[0].getParticipant1Id() == a1 && sfMatches[0].getParticipant2Id() == b2, "SF1 pairs A1 vs B2");
+    TEST_ASSERT(sfMatches[1].getParticipant1Id() == b1 && sfMatches[1].getParticipant2Id() == a2, "SF2 pairs B1 vs A2");
+
+    // Play SF and Final
+    TEST_ASSERT(engine.recordResult(tournament, sfMatches[0].getMatchId(), a1), "SF1 recorded");
+    TEST_ASSERT(engine.recordResult(tournament, sfMatches[1].getMatchId(), b1), "SF2 recorded");
+    const auto& finalMatch = tournament.getRounds()[1].getMatches()[0];
+    TEST_ASSERT(finalMatch.getParticipant1Id() == a1 && finalMatch.getParticipant2Id() == b1, "Final pairs A1 vs B1");
+    TEST_ASSERT(engine.recordResult(tournament, finalMatch.getMatchId(), a1), "Final recorded");
+    TEST_ASSERT(engine.getTournamentWinnerId(tournament) == a1, "Tournament champion identified");
+}
+
+void test_group_knockout_uneven_groups_and_invalid_configs() {
+    std::cout << "\nRunning: test_group_knockout_uneven_groups_and_invalid_configs" << std::endl;
+
+    TournamentEngine engine;
+
+    // Invalid: qualifiersPerGroup > minGroupSize (5 teams, 2 groups -> min size 2, 3 qualifiers -> invalid)
+    TournamentRules invalidRules(
+        TournamentFormat::GROUP_KNOCKOUT, MatchFormat::BEST_OF_3,
+        21, 2, 30, SeedingMethod::RANKING, ByePolicy::HIGHEST_SEEDS, 10, 30,
+        TieBreakMethod::POINT_DIFFERENCE, 2, 3
+    );
+    Tournament invalidT(101, "Invalid GK", "Badminton", "Singles", invalidRules);
+    std::vector<Player> players5;
+    for (int i = 1; i <= 5; ++i) players5.emplace_back(200 + i, "P" + std::to_string(i), i, 500 - i * 10);
+    for (auto& p : players5) invalidT.addParticipant(&p);
+    TEST_ASSERT(!engine.generateGroupStage(invalidT), "Rejects qualifiersPerGroup > minGroupSize");
+
+    // Valid uneven: 7 teams in 2 groups (3 + 4), 2 qualifiers per group -> 4 in knockout
+    TournamentRules unevenRules(
+        TournamentFormat::GROUP_KNOCKOUT, MatchFormat::BEST_OF_3,
+        21, 2, 30, SeedingMethod::RANKING, ByePolicy::HIGHEST_SEEDS, 10, 30,
+        TieBreakMethod::POINT_DIFFERENCE, 2, 2
+    );
+    Tournament unevenT(102, "Uneven GK", "Badminton", "Singles", unevenRules);
+    std::vector<Player> players7;
+    for (int i = 1; i <= 7; ++i) players7.emplace_back(300 + i, "P" + std::to_string(i), i, 700 - i * 10);
+    for (auto& p : players7) unevenT.addParticipant(&p);
+
+    TEST_ASSERT(engine.generateGroupStage(unevenT), "Uneven 7-team 2-group stage generated");
+    size_t s0 = unevenT.getGroups()[0].getParticipants().size();
+    size_t s1 = unevenT.getGroups()[1].getParticipants().size();
+    TEST_ASSERT((s0 == 3 && s1 == 4) || (s0 == 4 && s1 == 3), "Groups split 3 and 4");
+
+    for (const auto& g : unevenT.getGroups()) {
+        for (const auto& r : g.getRounds()) {
+            for (const auto& m : r.getMatches()) {
+                if (m.getStatus() != MatchStatus::COMPLETED &&
+                    m.getParticipant1Id() != -1 && m.getParticipant2Id() != -1) {
+                    bool p1Wins = m.getParticipant1Id() < m.getParticipant2Id();
+                    TEST_ASSERT(engine.recordGroupMatchResult(
+                        unevenT, m.getMatchId(),
+                        p1Wins ? 2 : 0, p1Wins ? 0 : 2,
+                        p1Wins ? 42 : 25, p1Wins ? 25 : 42
+                    ), "Uneven group match recorded");
+                }
+            }
+        }
+    }
+    TEST_ASSERT(engine.isGroupStageComplete(unevenT), "Uneven group stage complete");
+    TEST_ASSERT(engine.generateKnockoutStage(unevenT), "Knockout stage generated from uneven groups");
+}
+
+void test_group_knockout_draws_and_16_teams() {
+    std::cout << "\nRunning: test_group_knockout_draws_and_16_teams" << std::endl;
+
+    TournamentRules rules(
+        TournamentFormat::GROUP_KNOCKOUT, MatchFormat::BEST_OF_1,
+        0, 0, 0, SeedingMethod::RANKING, ByePolicy::HIGHEST_SEEDS, 15, 90,
+        TieBreakMethod::POINT_DIFFERENCE, 4, 2
+    );
+    Tournament t(103, "Football 16", "Football", "Open", rules);
+    std::vector<Player> teams;
+    for (int i = 1; i <= 16; ++i) {
+        teams.emplace_back(400 + i, "Team " + std::to_string(i), i, 2000 - i * 50);
+    }
+    for (auto& tm : teams) t.addParticipant(&tm);
+
+    TournamentEngine engine;
+    TEST_ASSERT(engine.generateGroupStage(t), "16-team 4-group stage generated");
+    TEST_ASSERT(t.getGroups().size() == 4, "4 groups created");
+
+    // First match in Group A can end in a draw because sport is Football
+    int firstMatchId = t.getGroups()[0].getRounds()[0].getMatches()[0].getMatchId();
+    TEST_ASSERT(engine.recordGroupMatchResult(t, firstMatchId, 1, 1, 1, 1), "Football group draw accepted");
+    // Duplicate recording rejected
+    TEST_ASSERT(!engine.recordGroupMatchResult(t, firstMatchId, 2, 0, 2, 0), "Duplicate group match rejected");
+
+    // Complete remaining group matches
+    for (const auto& g : t.getGroups()) {
+        for (const auto& r : g.getRounds()) {
+            for (const auto& m : r.getMatches()) {
+                if (m.getStatus() != MatchStatus::COMPLETED &&
+                    m.getParticipant1Id() != -1 && m.getParticipant2Id() != -1) {
+                    bool p1Wins = m.getParticipant1Id() < m.getParticipant2Id();
+                    TEST_ASSERT(engine.recordGroupMatchResult(
+                        t, m.getMatchId(),
+                        p1Wins ? 2 : 1, p1Wins ? 1 : 2,
+                        p1Wins ? 2 : 1, p1Wins ? 1 : 2
+                    ), "Group match completed");
+                }
+            }
+        }
+    }
+
+    TEST_ASSERT(engine.generateKnockoutStage(t), "8-team knockout generated");
+    TEST_ASSERT(t.getRounds().size() == 3, "Knockout has 3 rounds (QF, SF, Final)");
+
+    // Play QF, SF, Final
+    for (size_t rIdx = 0; rIdx < t.getRounds().size(); ++rIdx) {
+        size_t mCount = t.getRounds()[rIdx].getMatches().size();
+        for (size_t mIdx = 0; mIdx < mCount; ++mIdx) {
+            const Match& m = t.getRounds()[rIdx].getMatches()[mIdx];
+            TEST_ASSERT(engine.recordResult(t, m.getMatchId(), m.getParticipant1Id()), "Knockout match recorded");
+        }
+    }
+    TEST_ASSERT(engine.getTournamentWinnerId(t) != -1, "16-team GK champion identified");
+
+    // Verify bridge JSON serialization includes groups and draws
+    json serialized = PythonEngineBridge::tournamentToJson(t);
+    TEST_ASSERT(serialized.contains("groups") && serialized["groups"].size() == 4, "JSON contains 4 serialized groups");
+    TEST_ASSERT(serialized["groups"][0]["standings"][0].contains("draws"), "Group standings JSON contains draws");
+}
+
 // ---------------------------------------------------------------------------
 // Main Test Runner
 // ---------------------------------------------------------------------------
@@ -557,6 +752,9 @@ int main() {
     test_tournament_rules_serialization();
     test_match_status_bidirectional_mapping();
     test_match_status_cancelled_grand_final_reset();
+    test_group_knockout_8_teams_2_groups();
+    test_group_knockout_uneven_groups_and_invalid_configs();
+    test_group_knockout_draws_and_16_teams();
 
     std::cout << "\n========================================" << std::endl;
     std::cout << "  Results: " << g_passCount << " passed, " << g_failCount << " failed." << std::endl;
