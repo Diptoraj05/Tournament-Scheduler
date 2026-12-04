@@ -197,8 +197,17 @@ class MatchScheduler:
             bracket_type = getattr(match, "bracket_type", "")
             bracket_str = bracket_type.value if hasattr(bracket_type, "value") else str(bracket_type)
 
+            p1 = getattr(match, "participant1_id", -1)
+            p2 = getattr(match, "participant2_id", -1)
+            winner_id = getattr(match, "winner_id", -1)
+            inferred_bye = (
+                status_str.upper() in self.COMPLETED_STATUSES
+                and winner_id not in (-1, None)
+                and ((p1 in (-1, None)) != (p2 in (-1, None)))
+            )
+
             # 1. Skip BYE matches entirely (do not consume venue/time slot)
-            if is_bye:
+            if is_bye or inferred_bye:
                 continue
 
             # 2. Skip cancelled or walkover matches
@@ -269,10 +278,13 @@ class MatchScheduler:
     # ------------------------------------------------------------------
 
     def _collect_all_matches(self, tournament_or_matches) -> list:
-        """Extract a flat list of matches in round and fixture order."""
-        if hasattr(tournament_or_matches, "rounds"):
+        """Extract a flat list of matches in stage, round, and fixture order."""
+        if hasattr(tournament_or_matches, "rounds") or hasattr(tournament_or_matches, "groups"):
             matches = []
-            for rnd in tournament_or_matches.rounds:
+            for grp in getattr(tournament_or_matches, "groups", []) or []:
+                for rnd in getattr(grp, "rounds", []) or []:
+                    matches.extend(getattr(rnd, "matches", []))
+            for rnd in getattr(tournament_or_matches, "rounds", []) or []:
                 matches.extend(getattr(rnd, "matches", []))
             return matches
         elif hasattr(tournament_or_matches, "matches"):

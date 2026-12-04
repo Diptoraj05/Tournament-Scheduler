@@ -1,0 +1,4 @@
+# Ephemeral runtime JSON storage files
+*.json
+*.tmp
+!.gitignore

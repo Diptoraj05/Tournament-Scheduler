@@ -32,3 +32,17 @@ add_executable(BridgeTests
 target_include_directories(BridgeTests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/include
 )
+
+# ---------------------------------------------------------------------------
+# JSON CLI Executable (wraps native C++ TournamentEngine for HTTP bridge)
+# ---------------------------------------------------------------------------
+add_executable(TournamentEngineCli
+    cli_json.cpp
+    src/TournamentEngine.cpp
+    src/BadmintonMatch.cpp
+    src/integration/PythonEngineBridge.cpp
+)
+
+target_include_directories(TournamentEngineCli PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/include
+)
